@@ -26,9 +26,11 @@ Only the user can open it, so never claim to have looked at it. Instead of pasti
 name the view that has it:
 
 - `/visuals checks`: output of your own Bash calls since the session was opened.
-- `/visuals changes`: your own `edit` calls, per prompt. It is not a Git diff and leaves out `write` and shell changes.
+- `/visuals changes`: your own `edit` calls per prompt, and those of each finished subagent as a separate
+  entry. It is not a Git diff and leaves out `write` and shell changes, so also new files.
 - `/visuals agents`: status and times of subagent runs, not their output.
 - `/visuals diagrams`: every diagram in your replies, with its source.
 
-`checks` and `changes` do not include what subagents ran or edited. After a `builder` run, point to
-`git diff` instead. Always state check results and changed files in the reply itself.
+`checks` does not include what subagents ran, and subagent entries in `changes` are gone after a reload.
+For the complete result of a `builder` run, point to `git diff`. Always state check results and changed
+files in the reply itself.
