@@ -34,12 +34,12 @@ const STATUS: Record<string, AgentStatus> = {
 };
 
 type Raw = Record<string, unknown>;
-const record = (value: unknown): Raw | undefined =>
+export const record = (value: unknown): Raw | undefined =>
   typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Raw) : undefined;
-const records = (value: unknown): Raw[] =>
+export const records = (value: unknown): Raw[] =>
   Array.isArray(value) ? value.map(record).filter((item) => item !== undefined) : [];
-const text = (value: unknown): string | undefined => (typeof value === "string" && value.trim() !== "" ? value : undefined);
-const time = (value: unknown): number | undefined =>
+export const text = (value: unknown): string | undefined => (typeof value === "string" && value.trim() !== "" ? value : undefined);
+export const time = (value: unknown): number | undefined =>
   typeof value === "number" && Number.isFinite(value) && value > 0 ? value : undefined;
 const statusOf = (value: unknown): AgentStatus | undefined =>
   typeof value === "string" && Object.hasOwn(STATUS, value) ? STATUS[value] : undefined;
@@ -78,6 +78,20 @@ export class AgentRuns {
     for (const run of all) if (run.parentId === undefined || !this.runs.has(run.parentId)) visit(run, 0);
     for (const run of all) visit(run, 0);
     return result;
+  }
+
+  /** The listed run that a finished child is, so that other views name it the same way. */
+  childRun(child: { runId: string; childRunId?: string; step?: string; index?: number; alone: boolean }): AgentRun | undefined {
+    const { runId, childRunId, step, index, alone } = child;
+    const placeholder = step === undefined ? undefined : `${runId}/${step}`;
+    const ids = [
+      childRunId,
+      placeholder && (this.stepRuns.get(placeholder) ?? placeholder),
+      // Steps of foreground groups and of background runs.
+      ...(index === undefined ? [] : [`${runId}#${index}`, `${runId}/step:${index}`]),
+      alone ? runId : undefined,
+    ];
+    return ids.map((id) => (id === undefined ? undefined : this.runs.get(id))).find((run) => run !== undefined);
   }
 
   private forget(id: string): void {

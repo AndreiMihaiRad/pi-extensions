@@ -2,19 +2,20 @@
  * pi-visuals — draws `viz` blocks inline and adds `/visuals`, a viewer for the context estimate,
  * Bash output, recorded edits, diagrams and subagent runs.
  *
- * Display only: it observes events and reads the session, and never changes tools, messages or
+ * Display only: it observes events and reads sessions, and never changes tools, messages or
  * model context. Cosmetic failures are swallowed so that they cannot break a turn.
  */
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { AgentRuns } from "./agents.ts";
 import { collectChanges, editPatch, ObservedEdits, toEdit } from "./changes.ts";
+import { asyncChildren, byTime, ChildEdits, detachedChild, endDetails, foregroundChildren, reportsChildren } from "./child-edits.ts";
 import { describeUsage } from "./context.ts";
 import { collectDiagrams } from "./diagrams.ts";
 import { renderVizFences } from "./fences.ts";
 import { CheckRuns } from "./runs.ts";
 import { type OpenPane, openPane } from "./viewer.ts";
-import { AgentsView, ChangesView, ChecksView, ContextView, DiagramsView } from "./views.ts";
+import { AgentsView, type ChildEntry, ChangesView, ChecksView, ContextView, DiagramsView, displayNames } from "./views.ts";
 
 const VIEWS = ["context", "checks", "changes", "diagrams", "agents"] as const;
 const COALESCE_MS = 250;
@@ -24,12 +25,38 @@ interface Session {
   runs: CheckRuns;
   edits: ObservedEdits;
   agents: AgentRuns;
+  children: ChildEdits;
+  /** The latest `details` naming children, per running subagent call. */
+  updates: Map<string, unknown>;
   pane: OpenPane | undefined;
   /** Undoes subscriptions and timers. */
   cleanup: Set<() => void>;
 }
 
 const isSubagentTool = (name: string): boolean => name === "subagent" || name === "subagent_workflow";
+
+/** Subagents' edits, with the names and statuses the Agents tab shows. */
+function childEntries({ agents, children }: Session): ChildEntry[] {
+  const runs = agents.list();
+  const names = displayNames(runs);
+  return children.list().map((entry) => {
+    const run = agents.childRun(entry.child);
+    // A step's run can lag behind the report that says its child finished.
+    const settled = run && !["queued", "running", "stopping"].includes(run.status);
+    const name = names[runs.findIndex(({ id }) => id === run?.id)] ?? entry.child.agent;
+    return { ...entry, name, status: settled ? run.status : entry.child.status };
+  });
+}
+
+/** Working runs without children of their own, whose edits are not read yet. */
+function workingAgents(agents: AgentRuns): string[] {
+  const runs = agents.list();
+  const names = displayNames(runs);
+  return names.filter((_name, i) => {
+    const { id, status } = runs[i]!;
+    return (status === "running" || status === "stopping") && !runs.some((run) => run.parentId === id);
+  });
+}
 
 function guarded(work: () => void): void {
   try {
@@ -95,7 +122,12 @@ export default function visuals(pi: ExtensionAPI): void {
     const { agents } = owner;
     const handlers: Record<string, (payload: unknown) => void> = {
       "subagent:async-started": (payload) => agents.asyncStarted(payload, Date.now()),
-      "subagent:async-complete": (payload) => agents.asyncComplete(payload, Date.now()),
+      "subagent:async-complete": (payload) => {
+        agents.asyncComplete(payload, Date.now());
+        void owner.children.add(asyncChildren(payload, Date.now()));
+      },
+      // Its status arrives as a lifecycle event.
+      "subagent:foreground-complete": (payload) => void owner.children.add(detachedChild(payload, Date.now())),
       "subagent:child-status": (payload) => agents.childStatus(payload),
       "subagent:jobs-changed": () => {},
       "task:subagent:lifecycle": (payload) => agents.foreground(payload, Date.now()),
@@ -119,11 +151,15 @@ export default function visuals(pi: ExtensionAPI): void {
       runs: new CheckRuns(),
       edits: new ObservedEdits(),
       agents: new AgentRuns(),
+      children: new ChildEdits(ctx.cwd, () => refreshPane()),
+      updates: new Map(),
       pane: undefined,
       cleanup: new Set(),
     };
     session = owner;
     refreshPane = coalesced(owner, () => owner.pane?.refresh());
+    owner.cleanup.add(() => owner.children.close());
+    owner.cleanup.add(() => owner.updates.clear());
     guarded(() => observeAgents(owner));
   });
 
@@ -145,8 +181,11 @@ export default function visuals(pi: ExtensionAPI): void {
   pi.on("tool_execution_update", (event) => {
     guarded(() => {
       if (event.toolName === "bash") session?.runs.update(event.toolCallId, event.partialResult);
-      else if (isSubagentTool(event.toolName)) session?.agents.progress(event.partialResult?.details);
-      else return;
+      else if (isSubagentTool(event.toolName)) {
+        const details = event.partialResult?.details;
+        if (reportsChildren(details)) session?.updates.set(event.toolCallId, details);
+        session?.agents.progress(details);
+      } else return;
       refreshPane();
     });
   });
@@ -165,8 +204,12 @@ export default function visuals(pi: ExtensionAPI): void {
   pi.on("tool_execution_end", (event) => {
     guarded(() => {
       if (event.toolName === "bash") session?.runs.end(event.toolCallId, event);
-      else if (isSubagentTool(event.toolName)) session?.agents.results(event.result?.details);
-      else return;
+      else if (isSubagentTool(event.toolName)) {
+        const details = endDetails(event.result?.details, session?.updates.get(event.toolCallId));
+        session?.updates.delete(event.toolCallId);
+        session?.agents.results(details);
+        void session?.children.add(foregroundChildren(details, Date.now()));
+      } else return;
       refreshPane();
     });
   });
@@ -179,6 +222,7 @@ export default function visuals(pi: ExtensionAPI): void {
     const changes = () => collectChanges(ctx.sessionManager.getBranch(), owner.edits, ctx.cwd);
     const diagrams = () => collectDiagrams(ctx.sessionManager.getBranch());
     const agents = () => owner.agents.list();
+    const children = () => childEntries(owner);
     const { pane, closed } = openPane(
       ctx,
       [
@@ -186,11 +230,12 @@ export default function visuals(pi: ExtensionAPI): void {
           usage: describeUsage(ctx.getContextUsage()),
           runs: runs(),
           changes: changes(),
+          child: children().findLast((entry) => entry.files.length > 0),
           diagrams: diagrams(),
           agents: agents(),
         })),
         new ChecksView(runs),
-        new ChangesView(changes),
+        new ChangesView(() => byTime(changes(), children()), () => workingAgents(owner.agents)),
         new DiagramsView(diagrams),
         new AgentsView(agents),
       ],

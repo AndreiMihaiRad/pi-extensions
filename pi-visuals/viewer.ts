@@ -27,8 +27,8 @@ export type KeyOutcome = "reset" | "keep" | undefined;
 export interface View {
   readonly id: string;
   readonly label: string;
-  /** Key help for the footer, most useful first; empty when none of the view's own keys would do anything. */
-  readonly hints: readonly string[];
+  /** The view's own keys that do something now, most useful first. The pane adds the scrolling keys. */
+  readonly hints?: readonly string[];
   /** Starts at the bottom and stays there until the user scrolls up. */
   readonly tail?: boolean;
   render(width: number, paint: Paint): Rendered;
@@ -194,6 +194,14 @@ export class Pane implements Component {
     return this.apply(this.active.click?.(row + this.scroll)) ? { handled: true } : undefined;
   }
 
+  /** Only keys that do something now. */
+  private hints(scrollable: boolean): string[] {
+    const own = this.active.hints ?? [];
+    if (this.active.tail && !this.following) return ["end resume", ...own, ...(scrollable ? ["↑↓ scroll"] : [])];
+    if (!scrollable) return [...own];
+    return [...own, this.active.tail ? "↑ pause" : "↑↓ scroll"];
+  }
+
   /** An error here would take down the whole terminal interface. */
   private content(width: number): Rendered {
     try {
@@ -247,7 +255,7 @@ export class Pane implements Component {
       ...headRows.map(row),
       ...visible.map(row),
       ...Array.from({ length: bodyRows - visible.length }, () => row("")),
-      row(this.paint.fg("dim", footer(position, this.active.hints, inner))),
+      row(this.paint.fg("dim", footer(position, this.hints(maxScroll > 0), inner))),
       border(`╰${line}╯`),
     ].map((text) => truncateToWidth(text, width, ""));
   }

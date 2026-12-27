@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Added
+
+- `/visuals changes` also shows the edits of finished subagents, one entry per child, and `context` has a
+  line for the latest one. They are not added to the totals of your prompts. Opening a diff now keeps its
+  entry on screen when a newer one arrives.
+
+### Fixed
+
+- The footer lists scrolling keys only when the content scrolls, and `←→` only when there is something to switch to.
+- Agents keeps the run number when it shortens a long name.
+- Agents no longer leaves a foreground workflow `running` after its call fails or is interrupted.
+
 ## [0.1.1] - 2026-12-27
 
 ### Fixed

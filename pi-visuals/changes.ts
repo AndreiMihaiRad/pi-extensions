@@ -25,6 +25,8 @@ export interface PromptChanges {
   /** Entry ID of the user message, or "start" for edits before the first one. */
   id: string;
   prompt: string;
+  /** When the prompt was submitted. */
+  at?: number;
   files: FileChange[];
   added: number;
   removed: number;
@@ -174,13 +176,13 @@ function countOnce(entry: SessionMessageEntry, patch: string): { added: number; 
 
 /** Prompts of the active branch that recorded edits, oldest first. */
 export function collectChanges(branch: readonly SessionEntry[], observed: ObservedEdits, cwd: string): PromptChanges[] {
-  const groups: { id: string; prompt: string; edits: Edit[] }[] = [{ id: "start", prompt: "", edits: [] }];
+  const groups: { id: string; prompt: string; at: number; edits: Edit[] }[] = [{ id: "start", prompt: "", at: 0, edits: [] }];
   const paths = new Map<string, string>();
   for (const entry of branch) {
     if (entry.type !== "message") continue;
     const message = entry.message;
     if (message.role === "user") {
-      groups.push({ id: entry.id, prompt: promptText(message.content), edits: [] });
+      groups.push({ id: entry.id, prompt: promptText(message.content), at: Date.parse(entry.timestamp) || 0, edits: [] });
     } else if (message.role === "assistant") {
       for (const part of message.content) {
         if (part.type !== "toolCall") continue;
@@ -201,5 +203,5 @@ export function collectChanges(branch: readonly SessionEntry[], observed: Observ
   }
   return groups
     .filter((group) => group.edits.length > 0)
-    .map(({ id, prompt, edits }) => ({ id, prompt, ...groupEdits(edits, cwd) }));
+    .map(({ id, prompt, at, edits }) => ({ id, prompt, at, ...groupEdits(edits, cwd) }));
 }

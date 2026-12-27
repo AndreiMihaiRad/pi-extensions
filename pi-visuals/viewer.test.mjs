@@ -41,7 +41,13 @@ test("checks: the footer offers the keys that work before, during and after a pa
   let current = [];
   const made = pane(t, [new ChecksView(() => current)]);
   assert.equal(footer(made), "tab view · esc close");
+  current = [run({ text: "short" })];
+  made.refresh();
+  assert.equal(footer(made), "tab view · esc close");
   current = [run()];
+  made.refresh();
+  assert.equal(footer(made), "100% · ↑ pause · tab view · esc close");
+  current = [run(), run({ id: "b" })];
   made.refresh();
   assert.equal(footer(made), "100% · ←→ command · ↑ pause · tab view · esc close");
   made.handleInput(KEY.up);
@@ -50,23 +56,33 @@ test("checks: the footer offers the keys that work before, during and after a pa
   assert.match(footer(made), /↑ pause/);
 });
 
-test("changes and diagrams: no keys of their own while empty", (t) => {
+test("changes and diagrams: the footer lists only keys that do something", (t) => {
   let changes = [];
   let diagrams = [];
   const made = pane(t, [new ChangesView(() => changes), new DiagramsView(() => diagrams)]);
   assert.equal(footer(made), "tab view · esc close");
-  changes = [{ id: "p", prompt: "x", files: [file("a.ts", 1, 0)], added: 1, removed: 0 }];
+  const prompt = (id) => ({ id, prompt: "x", files: [file("a.ts", 40, 0)], added: 40, removed: 0 });
+  changes = [prompt("p")];
   made.refresh();
-  assert.equal(footer(made), "←→ prompt · enter diffs · ↑↓ scroll · tab view · esc close");
+  assert.equal(footer(made), "enter diffs · tab view · esc close");
+  changes = [prompt("p"), prompt("q")];
+  made.refresh();
+  assert.equal(footer(made), "←→ entry · enter diffs · tab view · esc close");
+  made.handleInput(KEY.enter);
+  assert.equal(footer(made), "0% · ←→ entry · enter diffs · ↑↓ scroll · tab view · esc close");
   made.handleInput(KEY.tab);
   assert.equal(footer(made), "tab view · esc close");
-  diagrams = [{ key: "k", lang: "viz", source: "{}", bytes: 2 }];
+  const diagram = (key) => ({ key, lang: "viz", source: "{}", bytes: 2 });
+  diagrams = [diagram("k")];
   made.refresh();
-  assert.equal(footer(made), "←→ diagram · s source · ↑↓ scroll · tab view · esc close");
+  assert.equal(footer(made), "s source · tab view · esc close");
+  diagrams = [diagram("k"), diagram("l")];
+  made.refresh();
+  assert.equal(footer(made), "←→ diagram · s source · tab view · esc close");
 });
 
 test("a narrow footer drops the position, then the last keys, and keeps esc", (t) => {
-  const made = pane(t, [new ChecksView(() => [run()])]);
+  const made = pane(t, [new ChecksView(() => [run(), run({ id: "b" })])]);
   made.render(80);
   made.handleInput(KEY.up);
   assert.equal(footer(made, 66), "end resume · ←→ command · ↑↓ scroll · tab view · esc close");
@@ -164,6 +180,8 @@ test("agents: numbered duplicates, and no chart when narrow", (t) => {
   assert.match(text(made, 80), /scout #1 +done +\^ +\*/);
   assert.doesNotMatch(text(made, 40), /\^/);
   assert.match(text(made, 40), /scout #2 +running/);
+  const long = pane(t, [new AgentsView(() => runs.map((one) => ({ ...one, name: "frontend-accessibility-specialist" })))]);
+  assert.match(text(long, 36).replaceAll("\x1b[0m", ""), /frontend-acc\S*… #1 +done[\s\S]*… #2 +running/);
 });
 
 test("context: the estimate note wraps when narrow and stays on one row when wide", (t) => {

@@ -2,6 +2,7 @@
 import { Key, matchesKey, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { type AgentRun, type AgentStatus, timeAxis, timeline } from "./agents.ts";
 import { changeBar, type FileChange, type PromptChanges } from "./changes.ts";
+import type { ChildChanges } from "./child-edits.ts";
 import type { UsageSummary } from "./context.ts";
 import type { Diagram } from "./diagrams.ts";
 import { fitMermaid } from "./mermaid.ts";
@@ -75,20 +76,58 @@ class Selection<T> {
   }
 }
 
+/** A finished subagent's edits, named and coloured as in Agents. */
+export interface ChildEntry extends ChildChanges {
+  name: string;
+  status: AgentStatus;
+}
+export type ChangeEntry = PromptChanges | ChildEntry;
+
+const fileCount = (files: readonly FileChange[]): string => `${files.length} ${files.length === 1 ? "file" : "files"}`;
+
 // --- Context ----------------------------------------------------------------
+
+const LABEL_WIDTH = 10;
+/** A shorter name says too little to keep `(separate)` for it. */
+const MIN_NAME = 4;
+
+const runNumber = (name: string): string => / #\d+$/.exec(name)?.[0] ?? "";
+
+/** Keeps the number that tells runs of one agent apart. */
+function shortenName(name: string, width: number): string {
+  const number = runNumber(name);
+  if (visibleWidth(name) <= width || width < number.length + 2) return truncateToWidth(name, Math.max(1, width), "…");
+  return truncateToWidth(name.slice(0, name.length - number.length), width - number.length, "…") + number;
+}
+
+/** The counts stay: the name is shortened first, and then `(separate)` is left out. */
+function childFact(child: ChildEntry, width: number): string {
+  const name = oneLine(child.name);
+  const counts = ` ${fileCount(child.files)} +${child.added} -${child.removed}`;
+  const marked = `${counts} (separate)`;
+  const tail = width - visibleWidth(marked) >= Math.min(MIN_NAME + runNumber(name).length, visibleWidth(name)) ? marked : counts;
+  return `${shortenName(name, width - visibleWidth(tail))}${tail}`;
+}
 
 export class ContextView implements View {
   readonly id = "context";
   readonly label = "Context";
-  readonly hints = ["↑↓ scroll"];
-  private readonly load: () => { usage: UsageSummary; runs: CheckRun[]; changes: PromptChanges[]; diagrams: Diagram[]; agents: AgentRun[] };
+  private readonly load: () => {
+    usage: UsageSummary;
+    runs: CheckRun[];
+    changes: PromptChanges[];
+    /** The latest subagent with edits. */
+    child?: ChildEntry | undefined;
+    diagrams: Diagram[];
+    agents: AgentRun[];
+  };
 
   constructor(load: ContextView["load"]) {
     this.load = load;
   }
 
   render(width: number, paint: Paint): Rendered {
-    const { usage, runs, changes, diagrams, agents } = this.load();
+    const { usage, runs, changes, child, diagrams, agents } = this.load();
     const body = [paint.fg(usage.high ? "warning" : "text", usage.text)];
     if (usage.percent !== undefined && width >= 20) {
       const cells = Math.min(40, width);
@@ -102,11 +141,12 @@ export class ContextView implements View {
     const last = changes.at(-1);
     const facts: [string, string][] = [
       ["Checks", `${runs.length} Bash ${runs.length === 1 ? "call" : "calls"}${active(running)}`],
-      ["Changes", last ? `${last.files.length} ${last.files.length === 1 ? "file" : "files"} +${last.added} -${last.removed} in the latest edited prompt` : "none recorded"],
+      ["Changes", last ? `${fileCount(last.files)} +${last.added} -${last.removed} in the latest edited prompt` : "none recorded"],
+      ...(child ? [["", childFact(child, width - LABEL_WIDTH)] as [string, string]] : []),
       ["Diagrams", String(diagrams.length)],
       ["Agents", `${agents.length} observed${active(working)}`],
     ];
-    for (const [name, value] of facts) body.push(`${paint.fg("muted", pad(name, 10))}${value}`);
+    for (const [name, value] of facts) body.push(`${paint.fg("muted", pad(name, LABEL_WIDTH))}${value}`);
     return { head: [], body };
   }
 }
@@ -137,8 +177,7 @@ export class ChecksView implements View {
   }
 
   get hints(): string[] {
-    if (!this.runs.current) return [];
-    return this.frozen ? ["end resume", "←→ command", "↑↓ scroll"] : ["←→ command", "↑ pause"];
+    return this.runs.size > 1 ? ["←→ command"] : [];
   }
 
   refresh(): void {
@@ -217,35 +256,42 @@ export function fileRows(files: readonly FileChange[], width: number, paint: Pai
 export class ChangesView implements View {
   readonly id = "changes";
   readonly label = "Changes";
-  private readonly prompts = new Selection<PromptChanges>((prompt) => prompt.id);
-  private readonly load: () => PromptChanges[];
+  private readonly entries = new Selection<ChangeEntry>((entry) => entry.id);
+  private readonly load: () => ChangeEntry[];
+  /** Names of the subagents still at work. */
+  private readonly running: () => readonly string[];
   private readonly open = new Set<string>();
   /** File shown on each body row of the last layout. */
   private rowFiles: (string | undefined)[] = [];
 
-  constructor(load: () => PromptChanges[]) {
+  constructor(load: () => ChangeEntry[], running: () => readonly string[] = () => []) {
     this.load = load;
+    this.running = running;
   }
 
   get hints(): string[] {
-    return this.prompts.current ? ["←→ prompt", "enter diffs", "↑↓ scroll"] : [];
+    return [...(this.entries.size > 1 ? ["←→ entry"] : []), ...(this.entries.current?.files.length ? ["enter diffs"] : [])];
   }
 
   refresh(): void {
-    this.prompts.update(this.load());
+    this.entries.update(this.load());
   }
 
   private keyOf(file: FileChange): string {
-    return `${this.prompts.current?.id}\0${file.path}`;
+    return `${this.entries.current?.id}\0${file.path}`;
   }
 
   key(data: string): KeyOutcome {
-    if (this.prompts.key(data)) return "reset";
-    const files = this.prompts.current?.files;
-    if (!matchesKey(data, Key.enter) || !files) return undefined;
+    if (this.entries.key(data)) {
+      this.holdWhileOpen();
+      return "reset";
+    }
+    const files = this.entries.current?.files;
+    if (!matchesKey(data, Key.enter) || !files?.length) return undefined;
     const keys = files.map((file) => this.keyOf(file));
     const allOpen = keys.every((key) => this.open.has(key));
     for (const key of keys) this.setOpen(key, !allOpen);
+    this.holdWhileOpen();
     return "reset";
   }
 
@@ -253,6 +299,7 @@ export class ChangesView implements View {
     const key = this.rowFiles[row];
     if (key === undefined) return undefined;
     this.setOpen(key, !this.open.has(key));
+    this.holdWhileOpen();
     return "keep";
   }
 
@@ -261,29 +308,67 @@ export class ChangesView implements View {
     else this.open.delete(key);
   }
 
+  /** A newer entry must not replace a diff that is being read. */
+  private holdWhileOpen(): void {
+    if (this.entries.current?.files.some((file) => this.open.has(this.keyOf(file)))) this.entries.hold();
+    else this.entries.release();
+  }
+
+  private title(entry: ChangeEntry, width: number, paint: Paint): string[] {
+    const position = paint.fg("muted", this.entries.position);
+    const counts = `${fileCount(entry.files)}  ${paint.fg("toolDiffAdded", `+${entry.added}`)} ${paint.fg("toolDiffRemoved", `-${entry.removed}`)}  ${paint.fg("dim", "recorded edits, not a Git diff")}`;
+    if (!("child" in entry)) return [`${position} ${paint.bold(oneLine(entry.prompt) || "(no prompt text)")}`, counts];
+    const status = `${entry.status} ${clock(entry.at)}`;
+    const name = oneLine(entry.name);
+    // The status and time stay: the kind goes first, then the end of the name.
+    const room = width - visibleWidth(`${this.entries.position} ${status}`);
+    const kind = visibleWidth(`${name} · subagent, `) <= room ? " · subagent, " : " · ";
+    const shown = shortenName(name, room - visibleWidth(kind));
+    const elsewhere = "in another checkout: ";
+    return [
+      `${position} ${paint.bold(shown)}${paint.fg("dim", kind)}${paint.fg(AGENT_COLOR[entry.status], status)}`,
+      ...(entry.problem ? [] : [counts]),
+      ...(entry.otherCheckout === undefined
+        ? []
+        : [paint.fg("warning", `${elsewhere}${truncateStart(oneLine(entry.otherCheckout), width - elsewhere.length)}`)]),
+    ];
+  }
+
   render(width: number, paint: Paint): Rendered {
     this.rowFiles = [];
-    const prompt = this.prompts.current;
-    if (!prompt) return { head: [], body: wrap("No edits recorded on this branch. Only the edit tool reports patches; shell and write calls do not.", width) };
+    const entry = this.entries.current;
+    const names = this.running();
+    const working =
+      names.length === 0
+        ? []
+        : [paint.fg("dim", names.length === 1 ? `${oneLine(names[0]!)} running, edits are read when it finishes` : `${names.length} agents running, edits are read when they finish`)];
+    if (!entry) {
+      const empty = "No edits recorded on this branch or by subagents that finished since this session was opened. Only the edit tool reports patches; shell and write calls do not.";
+      return { head: [], body: [...working, ...(working.length ? [""] : []), ...wrap(empty, width)] };
+    }
+    const head = [...working, ...this.title(entry, width, paint), ""];
+    if ("child" in entry && entry.problem) {
+      const { bytes } = entry.problem;
+      const reason = bytes === undefined ? "could not be read" : `is too large to read (${Math.ceil(bytes / (1024 * 1024))} MB)`;
+      return { head, body: wrap(`Its session file ${reason}, so its edits are unknown.`, width) };
+    }
     const body: string[] = [];
-    fileRows(prompt.files, width, paint).forEach((row, i) => {
-      const file = prompt.files[i]!;
+    fileRows(entry.files, width, paint).forEach((row, i) => {
+      const file = entry.files[i]!;
       this.rowFiles[body.length] = this.keyOf(file);
       body.push(row);
       if (!this.open.has(this.keyOf(file))) return;
       for (const line of diffRows(file, width, paint)) body.push(line);
       body.push("");
     });
-    const files = `${prompt.files.length} ${prompt.files.length === 1 ? "file" : "files"}`;
-    return {
-      head: [
-        `${paint.fg("muted", this.prompts.position)} ${paint.bold(oneLine(prompt.prompt) || "(no prompt text)")}`,
-        `${files}  ${paint.fg("toolDiffAdded", `+${prompt.added}`)} ${paint.fg("toolDiffRemoved", `-${prompt.removed}`)}  ${paint.fg("dim", "recorded edits, not a Git diff")}`,
-        "",
-      ],
-      body,
-    };
+    return { head, body };
   }
+}
+
+/** Local time of day. */
+function clock(at: number): string {
+  const date = new Date(at);
+  return [date.getHours(), date.getMinutes()].map((part) => String(part).padStart(2, "0")).join(":");
 }
 
 /** Lines shown per file; the counts always cover all of them. */
@@ -320,7 +405,7 @@ export class DiagramsView implements View {
   }
 
   get hints(): string[] {
-    return this.diagrams.current ? ["←→ diagram", "s source", "↑↓ scroll"] : [];
+    return [...(this.diagrams.size > 1 ? ["←→ diagram"] : []), ...(this.diagrams.current ? ["s source"] : [])];
   }
 
   refresh(): void {
@@ -405,7 +490,6 @@ export function displayNames(runs: readonly { name: string }[]): string[] {
 export class AgentsView implements View {
   readonly id = "agents";
   readonly label = "Agents";
-  readonly hints = ["↑↓ scroll"];
   private readonly load: () => (AgentRun & { depth: number })[];
 
   constructor(load: () => (AgentRun & { depth: number })[]) {
@@ -424,7 +508,7 @@ export class AgentsView implements View {
     const chart = width - nameWidth - statusWidth - 4;
     const showChart = axis !== undefined && chart >= MIN_CHART;
     const body = runs.map((run, i) => {
-      const name = pad(truncateToWidth(names[i]!, nameWidth, "…"), nameWidth);
+      const name = pad(shortenName(names[i]!, nameWidth), nameWidth);
       const status = paint.fg(AGENT_COLOR[run.status], pad(run.status, statusWidth));
       return `${name}  ${status}${showChart ? `  ${paint.fg("accent", timeline(run, axis, chart))}` : ""}`;
     });
