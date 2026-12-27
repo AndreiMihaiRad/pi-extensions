@@ -14,25 +14,37 @@
   "defaultThinkingLevel": "high",
   "subagents": {
     "agentOverrides": {
-      "api-scout": {
-        "model": "anthropic/claude-sonnet-5-6",
-        "thinking": "medium"
-      },
-      "extension-builder": {
-        "model": "anthropic/claude-sonnet-5-6",
-        "thinking": "high"
-      },
-      "extension-reviewer": {
-        "model": "openai/gpt-6.3-astra",
-        "thinking": "medium"
-      },
       "researcher": {
-        "model": "openai/gpt-6.2-sol",
-        "thinking": "high"
+        "disabled": true
       },
       "oracle": {
         "model": "anthropic/claude-opus-5-6",
         "thinking": "high"
+      },
+      "scout": {
+        "disabled": true
+      },
+      "worker": {
+        "disabled": true
+      },
+      "delegate": {
+        "disabled": true
+      },
+      "librarian": {
+        "model": "anthropic/claude-sonnet-5-6",
+        "thinking": "medium"
+      },
+      "designer": {
+        "model": "anthropic/claude-opus-5-6",
+        "thinking": "medium"
+      },
+      "builder": {
+        "model": "anthropic/claude-sonnet-5-6",
+        "thinking": "high"
+      },
+      "reviewer": {
+        "model": "openai/gpt-6.3-astra",
+        "thinking": "medium"
       }
     }
   }

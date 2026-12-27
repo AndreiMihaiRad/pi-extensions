@@ -41,24 +41,28 @@ pi install "$PWD/pi-cursor-provider"
 - `/build <package> <change>`: implement, verify and review a change
 - `/review [package or range]`: read-only review
 
-These commands use three subagents, which you can also ask for by name:
+The commands follow the workflow in `AGENTS.md`: look up, design, build, try, review. A larger request
+in plain language does the same. Four subagents do the work, and you can also ask for them by name:
 
 | Agent | Does | Edits files |
 | --- | --- | --- |
-| `api-scout` | Looks up the installed Pi's API and existing patterns | No |
-| `extension-builder` | Implements one change in one package and runs its checks | Yes |
-| `extension-reviewer` | Reviews a change it did not write | No |
+| `librarian` | Looks things up in this repository, the installed Pi, other packages and the web | No |
+| `designer` | Designs terminal UI, and tries it in a real terminal once built | No |
+| `builder` | Implements one change in one package and runs its checks | Yes |
+| `reviewer` | Reviews a change it did not write | No |
+
+They replace the built-in `scout`, `researcher`, `worker`, `delegate` and `reviewer` of pi-subagents.
 
 There are no approval steps. Pi asks only when a choice changes behavior, permissions or
 dependencies. The agents do not load the extensions in this repository, so a half-finished one
-cannot break them. They load only `pi-anthropic-auth`, which Claude subscriptions need; install it
-with `pi install npm:@gotgenes/pi-anthropic-auth`, or remove the `extensions` line in
-`.pi/agents/*.md`.
+cannot break them. They load only `pi-anthropic-auth`, which Claude subscriptions need, and
+`pi-web-access` for the librarian. Install the first with `pi install npm:@gotgenes/pi-anthropic-auth`,
+or remove it from the `extensions` lines in `.pi/agents/*.md`.
 
 ### Models
 
 `.pi/model-profiles.json` sets the model for the root session and for each subagent, including the
-built-in `researcher` and `oracle`. `hybrid` is the only profile for now: Claude writes, GPT reviews.
+built-in `oracle`. `hybrid` is the only profile for now: Claude writes, GPT reviews.
 
 ```bash
 npm run models              # list profiles; * marks the active one
@@ -89,7 +93,7 @@ AGENTS.md                shared rules, inherited by package sessions
 .pi/settings.json        local packages and development tools for root sessions
 .pi/model-profiles.json  models per role
 .pi/prompts/             root commands
-.pi/agents/              subagents for looking up, building and reviewing
+.pi/agents/              librarian, designer, builder and reviewer
 .pi/skills/              Pi extension development guide
 .pi-lens.json            pi-lens: no automatic formatting or fixes
 scripts/models.mjs       apply a model profile

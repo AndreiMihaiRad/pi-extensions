@@ -73,7 +73,9 @@ Register the package in two places, or `npm run check` fails: `packages` in the 
 
 1. Export pure logic and test it directly.
 2. Test wiring by calling the factory with a small fake `pi` that records handlers. No network,
-   real credentials or real `~/.pi`.
+   real credentials or real `~/.pi`. To consume another package's events, first record a real run
+   with a throwaway extension that logs them, and base the fixtures on that. Types do not show the
+   order of events or which ones are provisional.
 3. Check that Pi loads it, without a model call:
 
    ```bash
@@ -81,4 +83,32 @@ Register the package in two places, or `npm run check` fails: `packages` in the 
    ```
 
    Look for extension errors on stderr, and for your commands in the reply if it registers any.
-4. Try it in a live session after `/reload`. State it as unverified if you could not.
+4. If it has a UI, do the live terminal check below. State it as unverified if you could not.
+
+### Live terminal check
+
+Run Pi in its own tmux server, with only this extension and no model calls. From the root:
+
+```bash
+T="tmux -L pi-try -f /dev/null"; W=$(mktemp -d)
+$T new-session -d -s try -x 110 -y 40 \
+  "cd $W && pi -ne -nc --no-mcp --offline --no-session -e $PWD/pi-<name> 2>$W/err"
+sleep 5; $T list-panes -a -F '#{session_name} #{pane_current_command} #{pane_current_path}'; echo "W=$W"; cat $W/err
+```
+
+Keep `-f /dev/null`: without it, the user's tmux plugins can restore their saved sessions into this
+server, and your keystrokes land in a real shell. Go on only if there is exactly one pane, `try`, in
+the temporary directory and running Pi (`node` or `pi`). Shell variables do not survive between tool
+calls, so set `T` and `W` again each time.
+
+```bash
+T="tmux -L pi-try -f /dev/null"; W=<printed path>
+$T send-keys -t try -l '/<command>'; $T send-keys -t try Enter; sleep 1; $T capture-pane -t try -p
+$T send-keys -t try Tab; sleep 1; $T capture-pane -t try -p -e    # key names go without -l; -e keeps colors
+$T resize-window -t try -x 60; sleep 1; $T capture-pane -t try -p
+cat $W/err; $T kill-server; rm -rf "$W"    # always, when done
+```
+
+To show past messages, replace `--no-session` with `--session <file>` and a hand-made session. To
+trigger tool calls, add `-e` with a throwaway extension that registers a provider whose
+`streamSimple` returns scripted messages. A check that needs real model calls costs money: ask first.

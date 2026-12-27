@@ -17,12 +17,33 @@ Read what exists of these; package rules win over this file inside that package:
 
 For Pi API questions and new packages, use the root skill `.pi/skills/pi-extension/SKILL.md`.
 
-## Subagents
+## Workflow
 
-Root sessions have `api-scout` (Pi API questions), `extension-builder` (one change in one package)
-and `extension-reviewer` (after a behavior change). Prefer them to the generic `scout`, `worker`
-and `reviewer`. Do small edits directly. Run only one builder per package at a time, and only one
-that creates a package, since that edits root files.
+Root sessions have four subagents. Use them instead of the generic ones.
+
+| Agent | Scope |
+| --- | --- |
+| `librarian` | Finds things out: this repository, the installed Pi, other packages, the web |
+| `designer` | Terminal UI: designs it before the build, tries it in a real terminal after |
+| `builder` | One change in one package, with tests. The only one that edits files |
+| `reviewer` | Looks for defects in a change it did not write |
+
+Decide who does the work before reading code. Do quick lookups and changes to at most three files
+yourself. For anything larger, also when asked in plain language, go through these steps and skip
+those that don't apply:
+
+1. **Look up.** `librarian`, for an unfamiliar API or another package's data. Run independent
+   questions in parallel.
+2. **Design.** `designer`, if the user will see or press something new.
+3. **Build.** `builder`, with the goal and what steps 1 and 2 found. Split a large change into stages
+   that each pass their checks before the next one starts. Run one builder at a time.
+4. **Try.** `designer`, if there is a UI. Do this before the review, so the review covers the final code.
+5. **Review.** `reviewer`, if behavior changed. Fix the findings you can confirm: small ones yourself,
+   the rest by resuming the builder. Repeat only after substantial fixes, and at most twice.
+
+You make the decisions and write the final answer. Don't redo a subagent's work; read only the lines
+it cites. When a run finishes, its notice may be cut short: read the output file it names, and don't
+guess the path before then.
 
 ## Rules
 
@@ -34,6 +55,8 @@ that creates a package, since that edits root files.
 - Release only when asked, with `npm run release -- <package> <version>` (tag `<package>-vX.Y.Z`).
   Never push or publish without being asked. Commit only when asked, or when the package's own
   rules pre-approve it.
+- Type into a terminal only in the isolated tmux server from the pi-extension skill's "Live terminal
+  check". The user's own tmux configuration can restore real shells into a test server.
 - Never put credentials, raw prompts or private logs in fixtures, docs or output.
 - Do not edit `~/.pi/agent/` (personal settings, auth, extensions) unless asked.
 - Extensions run with full user permissions. Treat new dependencies and shell or network access as
