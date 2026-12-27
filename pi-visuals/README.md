@@ -1,20 +1,21 @@
 # pi-visuals
 
-Draws `viz` diagrams inline and adds `/visuals`, a viewer for what happened in the session.
-Display only: it never changes tools, messages or model context.
+Diagrams in [Pi](https://pi.dev)'s replies, and a viewer for what happened in your session. It only
+displays things: it never changes tools, messages or what the model sees of your conversation.
 
 ## Install
 
+From the root of a `pi-extensions` clone:
+
 ```bash
-npm run setup -- pi-visuals                       # from the repository root
-pi install /path/to/pi-extensions/pi-visuals
+npm run setup -- pi-visuals
+pi install "$PWD/pi-visuals"
 ```
 
-`lovely-mermaid`, the library Pi itself uses for Mermaid, is a runtime dependency, so run setup first.
+## Diagrams in replies
 
-## Inline diagrams
-
-A finished reply can contain a `viz` block with one JSON object:
+Just ask: "draw the package structure as a tree", or "show this binary search as an array". The model
+writes a small `viz` block, and you see a picture:
 
 ````markdown
 ```viz
@@ -31,61 +32,40 @@ A finished reply can contain a `viz` block with one JSON object:
   lo   mid       hi
 ```
 
-| `type` | Fields | When narrow |
-| --- | --- | --- |
-| `array` | `values`, optional `pointers` (name to index) | One item per row |
-| `matrix` | `rows` | No borders |
-| `bars` | `bars` of `label`, `value` | Bars under their labels |
-| `tree` | `root` of `label`, optional `children` | Source |
-| `memory` | `fields` of `offset`, `size`, `name`, optional `value` | Stacked, gaps still marked |
+| Type | Good for |
+| --- | --- |
+| `array` | Lists with pointers, such as search and sort steps |
+| `matrix` | Grids and tables of values |
+| `bars` | Comparing sizes, counts or timings |
+| `tree` | Folders, modules and other hierarchies |
+| `memory` | Byte layouts |
 
-Invalid blocks, blocks that do not fit, and blocks inside lists or quotes stay as JSON. Limits: 16 KiB,
-128 items, 12 tree levels, 40 bar cells and 4 GiB of memory range. The bundled `viz-diagrams` skill
-teaches the model the format; it adds one description to the context.
+The model learns the format from the included `viz-diagrams` skill. A block that is invalid or does not
+fit stays visible as JSON.
 
-## /visuals
+## The viewer
 
-`/visuals [context|checks|changes|diagrams|agents]`; without an argument it opens `context`.
+Open it with `/visuals`, or go straight to a view, such as `/visuals changes`:
 
 | View | Shows | Keys |
 | --- | --- | --- |
-| `context` | Pi's context estimate, `high` from 80%, and totals of the other views; the latest subagent with edits has its own line | |
-| `checks` | The agent's Bash calls with live output, status and exit code | `←` `→` command, `↑` pause, `End` resume |
-| `changes` | Edits per prompt, and per finished subagent, by file | `←` `→` entry, `Enter` all diffs |
-| `diagrams` | `viz` and Mermaid blocks of the branch, fitted to the width | `←` `→` diagram, `s` source |
-| `agents` | Subagent runs on a shared time axis | |
+| `context` | How full the model's context is, with a summary of the other views | |
+| `checks` | The agent's Bash commands, with live output and exit status | `←` `→` command, `↑` pause, `End` resume |
+| `changes` | Edits per prompt and per finished subagent | `←` `→` entry, `Enter` all diffs |
+| `diagrams` | Every `viz` and Mermaid diagram of the conversation | `←` `→` diagram, `s` source |
+| `agents` | Subagent runs on a timeline | |
 
-`Tab` and `Shift+Tab` switch views, `Esc` or `q` closes. In fullscreen mode you can also click tabs, a
-file (its diff) or a diagram (its source), and use the wheel.
-
-Changes follows the newest entry; while one of its diffs is open, it stays on that entry. A subagent's entry
-is read from its session file when `pi-subagents` reports that it finished, and is named and numbered as in
-`agents`. Its paths are relative to the subagent's directory, which is shown when it is in another checkout,
-such as a worktree. A resumed subagent adds an entry with only its new edits. Its edits are never added to
-the totals of your prompts.
-
-A flowchart that is too wide is drawn again in the other direction if no label changes. Otherwise the
-viewer shows its source and the width it needs. Pi's own inline Mermaid rendering is untouched.
+`Tab` and `Shift+Tab` switch views, and `Esc` or `q` closes the viewer. In fullscreen mode you can also
+use the mouse: click a tab, a file or a diagram, or scroll with the wheel.
 
 ## Known limits
 
-- **Changes are recorded edits, not a Git diff.** Editing a line and restoring it counts twice. `write`,
-  shell and external changes are not included. Edits made by scripts inside another call are known only
-  until the session is closed or reloaded, and after about 8 million characters only their counts are kept.
-  At most 2,000 diff lines are shown per file.
-- **Subagent edits come only from finished Pi subagents**, so `pi-subagents` is needed. External CLI runners
-  (such as Codex or Claude Code) keep no Pi session, so nothing is shown for them. As above, edits made by
-  scripts, `write` or the shell are not included. The list starts empty after `/reload` or in a new session,
-  because a partly restored list would look complete. The 50 latest entries are kept, with a patch budget of
-  their own, and a session file over 16 MB is not read.
-- **Workflow steps that share a session file get one entry.** When a step resumes another step's child, both
-  write to the same file, which is read when the workflow ends: the first step's entry has the edits of both.
-- **Bash calls of subagents are not shown.** A session file records no exit code, only text, and many checks
-  end in a pipe that hides a failure, so a `passed` mark could mislead.
-- **Checks and agents start empty** each time a session is opened or reloaded. Checks keep the 50
-  latest calls, plus any still running, and the last 64 KiB of what Pi reports for each. Your own `!` commands are not included.
-- **Agents needs `pi-subagents`.** Times are when a run was reported or observed; the space between
-  markers is not measured work. Runs without a known start are `untimed`.
-- Diagrams cannot be clicked in the transcript itself; Pi has no hook for that.
-- Outside the terminal interface only the context estimate is available, as a notification.
-- There are no approval cards, memory view or build stages, because Pi has no data for them.
+- **Changes is not a Git diff.** It lists the edits made with Pi's `edit` tool, not new files or changes
+  made by shell commands. Use `git diff` for the complete picture.
+- **Checks and Agents start empty** when you open or reload a session. Your own `!` commands are not
+  listed.
+- **Subagent information needs `pi-subagents`.** Bash commands of subagents are not shown.
+- **The viewer needs the interactive terminal.** In other modes, `/visuals` reports only the context
+  estimate.
+
+[Details and limits](docs/details.md) has the exact rules, block fields and size limits.

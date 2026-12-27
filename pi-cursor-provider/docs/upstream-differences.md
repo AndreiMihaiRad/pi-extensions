@@ -2,7 +2,7 @@
 
 [README](../README.md) · [Changelog](../CHANGELOG.md) · [Upstream changelog](upstream-changelog.md)
 
-Historical notes on how this fork differs from [offbynan/pi-cursor-provider](https://github.com/offbynan/pi-cursor-provider) 0.7.0, with the rationale for each change. The [README](../README.md) describes current behavior and configuration; where they differ, the README and the code take precedence. Changes made after these notes are listed in the [Changelog](../CHANGELOG.md); sections they affect carry a **Current behavior** note.
+Historical notes on how this fork differs from [offbynan/pi-cursor-provider](https://github.com/offbynan/pi-cursor-provider) 0.7.0, with the rationale for each change. The [README](../README.md) and the guides next to this file describe current behavior and configuration; where they differ, those and the code take precedence. Changes made after these notes are listed in the [Changelog](../CHANGELOG.md); sections they affect carry a **Current behavior** note.
 
 ## Unknown exec types no longer stall the bridge (local fork)
 
@@ -33,7 +33,7 @@ The matching `ExecClientMessage` string gives the result field.
 > `EMPTY_EXEC_RESULTS` in `proxy.ts` answers each one with an empty message of its generated result
 > type, with the same bytes and logging as before. Field numbers the schema does not know are
 > warned about once and get no reply. The old `Args` → `Result` name guess for named but
-> unimplemented cases is removed. See the [README troubleshooting](../README.md#troubleshooting).
+> unimplemented cases is removed. See the [troubleshooting guide](troubleshooting.md).
 
 ## Image support
 
@@ -103,7 +103,7 @@ This fork ships a detailed cost table (input / output / cache-read / cache-write
 
 Cursor's `GetUsableModels` RPC can return dozens of near-duplicate IDs that differ only by effort suffix (e.g. `gpt-5.4-low`, `gpt-5.4-medium`, `gpt-5.4-high`, `gpt-5.4-xhigh`). The upstream passes all of these through verbatim, producing a cluttered model list where the user must manually pick the right suffix and pi's reasoning-effort setting is ignored.
 
-This fork deduplicates them: model variants that share the same base ID and differ only by effort suffix are collapsed into a single entry with `supportsReasoningEffort: true` and an effort map keyed by pi's reasoning levels (`minimal` / `low` / `medium` / `high` / `xhigh`). Pi's thinking-level setting then drives the effort suffix automatically, and the model list stays manageable. See the [Model Mapping](../README.md#model-selection) section for the full deduplication rules.
+This fork deduplicates them: model variants that share the same base ID and differ only by effort suffix are collapsed into a single entry with `supportsReasoningEffort: true` and an effort map keyed by pi's reasoning levels (`minimal` / `low` / `medium` / `high` / `xhigh`). Pi's thinking-level setting then drives the effort suffix automatically, and the model list stays manageable. See the [Model Mapping](models.md) section for the full deduplication rules.
 
 ## Thinking-tag filtering
 
@@ -125,7 +125,7 @@ The upstream has no observability. This fork adds opt-in JSONL event logging (se
 npm run debug:timeline -- --latest
 ```
 
-> **Current behavior:** the extension can write its own event log (`PI_CURSOR_PROVIDER_EXTENSION_DEBUG_FILE`). The timeline shows retry, stall and error events and labels events from older log formats as legacy. See the README's [Debug log timeline](../README.md#debug-log-timeline).
+> **Current behavior:** the extension can write its own event log (`PI_CURSOR_PROVIDER_EXTENSION_DEBUG_FILE`). The timeline shows retry, stall and error events and labels events from older log formats as legacy. See the README's [Debug log timeline](troubleshooting.md#debug-log-timeline).
 
 ## Transparent retry for transient errors
 
@@ -151,7 +151,7 @@ When the proxy pauses mid-turn for a tool call and responds with pending tool ca
 
 The upstream `h2-bridge.mjs` used a 30-second initial connection timeout and a 120-second activity timeout. Large conversations require Cursor to deserialise a big checkpoint and complete many `getBlobArgs` round-trips before it starts streaming tokens, which regularly exceeded these limits and caused compaction to fail with a `terminated` error.
 
-This fork raises the defaults (120 s initial, 300 s activity) and makes them configurable via `PI_CURSOR_BRIDGE_INITIAL_TIMEOUT_MS` and `PI_CURSOR_BRIDGE_ACTIVITY_TIMEOUT_MS` (see [Configuration](../README.md#configuration)).
+This fork raises the defaults (120 s initial, 300 s activity) and makes them configurable via `PI_CURSOR_BRIDGE_INITIAL_TIMEOUT_MS` and `PI_CURSOR_BRIDGE_ACTIVITY_TIMEOUT_MS` (see [Configuration](configuration.md)).
 
 ## Bridge termination error propagation
 
@@ -175,7 +175,7 @@ This fork folds turns older than a configurable tail into a single `Conversation
 | 100-turn compaction | ~300 | ~61 |
 | 20-turn normal turn | ~60 | ~60 (unchanged) |
 
-The tail size is configurable via `PI_CURSOR_TURN_ARCHIVE_THRESHOLD` (default 20, see [Configuration](../README.md#configuration)).
+The tail size is configurable via `PI_CURSOR_TURN_ARCHIVE_THRESHOLD` (default 20, see [Configuration](configuration.md)).
 
 Archiving is conservative: old turns are only replaced if every required blob is already in the local store. If any blob is missing the turns are left as-is, so no context is silently dropped.
 

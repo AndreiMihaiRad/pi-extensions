@@ -4,6 +4,34 @@
 
 How a request flows through the provider, who owns each resource, and what ends each request. Verified against the code on 2026-12-14 (DOC-02). Each lifecycle claim names the code that implements it and, where one exists, the test that enforces it.
 
+## Overview
+
+1. **PKCE OAuth** — browser-based login to Cursor, no client secret needed
+2. **Model discovery** — queries Cursor's `GetUsableModels` gRPC endpoint
+3. **Local proxy** — translates OpenAI `/v1/chat/completions` to Cursor's protobuf/HTTP2 Connect protocol
+4. **Tool routing** — rejects Cursor's native tools, exposes pi's tools via MCP
+
+The proxy maintains per-session conversation state to enable multi-turn conversations with tool call continuations and clean lifecycle handling.
+
+### State storage
+
+- **Keyed by session ID** — pi injects its session ID into every request via a `before_provider_request` hook; the proxy uses it to key both bridge state and the stored conversation checkpoint.
+- **Checkpoint** — Cursor sends a `conversationCheckpointUpdate` message after each completed turn. The proxy stores the latest checkpoint and reuses it on the next request, so Cursor picks up exactly where it left off without rebuilding the full conversation from scratch.
+- **Blob store** — protobuf blobs referenced by the checkpoint are cached locally and served back to Cursor on demand via `getBlobArgs` / `setBlobArgs`.
+- **In-memory only** — all state lives in process memory. A proxy restart loses checkpoints; the next request rebuilds from pi's message history.
+
+### Tool continuations
+
+When Cursor requests a tool call, the proxy pauses the SSE stream, stores the live bridge in memory, and returns the tool call to pi. When pi sends the result on the next request, the proxy forwards it into the same in-flight Cursor run so the continuation stays part of the original turn.
+
+### Lifecycle cleanup
+
+Session state is cleared on Pi lifecycle events for session switch, fork, `/tree`, and shutdown. Compaction deliberately preserves the Cursor checkpoint.
+
+### Error resilience
+
+Transient Cursor errors (`internal`, `unavailable`, `deadline_exceeded`) and bridge crashes are retried automatically — up to `PI_CURSOR_MAX_BRIDGE_RETRIES` times — without dropping the SSE connection to pi. The last good checkpoint survives all error types and is used on retry. If Cursor sends a checkpoint before a client disconnect, that checkpoint is also preserved.
+
 ## Modules
 
 | Module | Owns |

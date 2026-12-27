@@ -5,7 +5,7 @@ description: Use when changing, debugging, or reviewing this Pi extension's mode
 
 # Cursor provider work guide
 
-Start at the boundary closest to the symptom. Consult the relevant README section for local fork behavior, then verify it against the implementation and tests.
+Start at the boundary closest to the symptom. Consult the README and the relevant guide in `docs/` (`models.md`, `configuration.md`, `troubleshooting.md`) for documented behavior, then verify it against the implementation and tests.
 
 | Concern | Start here | Offline tests |
 | --- | --- | --- |
@@ -16,7 +16,7 @@ Start at the boundary closest to the symptom. Consult the relevant README sectio
 | HTTP/2 transport and keepalive | `h2-bridge.mjs` | `bridge.test.ts` |
 | Turn/blob reconstruction, archiving, session commits | `conversation-state.ts` | `conversation.test.ts` |
 | Connect framing and end-of-stream | `connect-frames.ts` | `connect-frames.test.ts`, `bridge.test.ts` |
-| Tool execution messages and protocol compatibility | `tool-dispatch.ts` (exec replies, MCP tool definitions and results; HTTP pause/resume stays in `proxy.ts`), `proto/agent_pb.ts` + `proto/aiserver_pb.ts` (generated, see Protocol schema in README) | `exec.test.ts` (literal wire tests) |
+| Tool execution messages and protocol compatibility | `tool-dispatch.ts` (exec replies, MCP tool definitions and results; HTTP pause/resume stays in `proxy.ts`), `proto/agent_pb.ts` + `proto/aiserver_pb.ts` (generated, see `docs/PROTOCOL.md`) | `exec.test.ts` (literal wire tests) |
 | Error propagation and logging | `cursor-errors.ts`, `secure-log.ts`, `proxy.ts` | `errors.test.ts`, `security.test.ts` |
 | Model snapshot tooling | `scripts/refresh-models.mjs` | `scripts.test.ts` |
 | Protocol schema extraction and generation | `scripts/extract-agent-proto.mjs`, `scripts/generate-proto.mjs`, `proto/schema/` (pinned in `source.json`) | `scripts.test.ts` |

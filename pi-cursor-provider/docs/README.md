@@ -1,4 +1,21 @@
-# Provider maintenance
+# pi-cursor-provider documentation
+
+## Using the provider
+
+- [README](../README.md): install, log in and pick a model
+- [Models](models.md): names, reasoning effort, context windows and pricing
+- [Configuration](configuration.md): environment variables
+- [Troubleshooting](troubleshooting.md): error messages and debug logs
+
+## Working on the provider
+
+- [Development](DEVELOPMENT.md): checks, live tests and schema generation
+- [Architecture](ARCHITECTURE.md): how a request flows, and who owns what
+- [Protocol](PROTOCOL.md): updating the Cursor schema
+- [Releasing](RELEASING.md): version rules
+- [Differences from upstream](upstream-differences.md): history and rationale
+
+## Maintenance board
 
 Start with the [Kanban board](KANBAN.md). It owns task status. The [roadmap](ROADMAP.md) explains sequencing; the [architecture map](ARCHITECTURE.md) describes current code and proposed invariants. The [protocol guide](PROTOCOL.md) covers schema provenance, regeneration and compatibility checks.
 

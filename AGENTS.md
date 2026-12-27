@@ -2,7 +2,8 @@
 
 Monorepo of independent [Pi](https://pi.dev) extensions. Each top-level directory with a
 `package.json` is one Pi package, with its own dependencies, lockfile, version, changelog and
-tests. There are no npm workspaces: run npm inside the package. `README.md` lists the packages.
+tests. There are no npm workspaces: run npm inside the package. `README.md` lists the packages, and
+`docs/` has the guides for people.
 
 Pi loads this file for sessions at the root and inside any package. `.pi/` is read only from the
 directory where Pi starts, so package sessions use the package's own `.pi/`, not the root one.
@@ -13,7 +14,7 @@ Read what exists of these; package rules win over this file inside that package:
 
 1. `<package>/.pi/APPEND_SYSTEM.md`: standing decisions, including what is pre-approved.
 2. `<package>/.pi/skills/*/SKILL.md`: code and test map.
-3. `<package>/README.md`: user-visible behavior.
+3. `<package>/README.md`: user-visible behavior, with details in `<package>/docs/`.
 
 For Pi API questions and new packages, use the root skill `.pi/skills/pi-extension/SKILL.md`.
 
@@ -53,6 +54,8 @@ short.
 - Check with `npm run check` in the package. From the root, `npm run check -- <package>` also
   validates the repository layout; without a name it covers every package.
 - Report the checks that actually ran, and name the ones you skipped.
+- Keep READMEs short and task-oriented; exact rules, limits and internals go in `<package>/docs/`. A
+  change to the setup, commands, agents or release steps also updates the guide in `docs/`.
 - A user-visible change gets a line under `## [Unreleased]` in the package's `CHANGELOG.md`.
 - Release only when asked, with `npm run release -- <package> <version>` (tag `<package>-vX.Y.Z`).
   Never push or publish without being asked. Commit only when asked, or when the package's own

@@ -1,22 +1,25 @@
 # pi-compact-tools
 
-Shows one line per built-in tool call. The result stays hidden until you expand it.
+A quieter [Pi](https://pi.dev) transcript. Each built-in tool call takes one line, and its output stays
+hidden until you ask for it.
 
 ## Install
 
+From the root of a `pi-extensions` clone:
+
 ```bash
-pi install /path/to/pi-extensions/pi-compact-tools
+pi install "$PWD/pi-compact-tools"
 ```
 
-## Behavior
+## Use
 
-- Applies to `read`, `bash`, `edit`, `write`, `grep`, `find` and `ls`.
-- A collapsed row shows only the call line. Expand it with `Ctrl+O` to see Pi's normal output.
+There is nothing to configure. Press `Ctrl+O` to expand the results, and again to collapse them.
+
+- Works for `read`, `bash`, `edit`, `write`, `grep`, `find` and `ls`.
 - Errors are always shown.
-- Only the display changes. Descriptions, parameters and execution are Pi's own, and the model still
-  receives the full result.
+- Only the display changes. The tools work as before, and the model still receives the full result.
 
 ## Known limits
 
-- It re-registers the built-in tools, so it conflicts with other extensions that replace the same ones.
-- It must be loaded once. Remove any copy in `~/.pi/agent/extensions/` before installing the package.
+- It conflicts with other extensions that replace the same built-in tools.
+- Load it only once. Remove any copy in `~/.pi/agent/extensions/` before you install it.
