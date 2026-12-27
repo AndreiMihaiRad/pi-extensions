@@ -35,14 +35,71 @@ test("checks: follows the tail, freezes when scrolled, and resumes at the end", 
   assert.match(text(made), /2\/2 other/);
 });
 
-test("checks: the footer offers command keys only once there is a run", (t) => {
+const footer = (made, width = 80) => made.render(width).at(-2).slice(1, -1).trim();
+
+test("checks: the footer offers the keys that work before, during and after a pause", (t) => {
   let current = [];
   const made = pane(t, [new ChecksView(() => current)]);
-  const footer = () => made.render(80).at(-2);
-  assert.match(footer(), /^│ tab view · esc close +│$/);
+  assert.equal(footer(made), "tab view · esc close");
   current = [run()];
   made.refresh();
-  assert.match(footer(), / ←→ command · ↑↓ pause · end resume · tab view · esc close /);
+  assert.equal(footer(made), "100% · ←→ command · ↑ pause · tab view · esc close");
+  made.handleInput(KEY.up);
+  assert.equal(footer(made), "99% · end resume · ←→ command · ↑↓ scroll · tab view · esc close");
+  made.handleInput(KEY.end);
+  assert.match(footer(made), /↑ pause/);
+});
+
+test("changes and diagrams: no keys of their own while empty", (t) => {
+  let changes = [];
+  let diagrams = [];
+  const made = pane(t, [new ChangesView(() => changes), new DiagramsView(() => diagrams)]);
+  assert.equal(footer(made), "tab view · esc close");
+  changes = [{ id: "p", prompt: "x", files: [file("a.ts", 1, 0)], added: 1, removed: 0 }];
+  made.refresh();
+  assert.equal(footer(made), "←→ prompt · enter diffs · ↑↓ scroll · tab view · esc close");
+  made.handleInput(KEY.tab);
+  assert.equal(footer(made), "tab view · esc close");
+  diagrams = [{ key: "k", lang: "viz", source: "{}", bytes: 2 }];
+  made.refresh();
+  assert.equal(footer(made), "←→ diagram · s source · ↑↓ scroll · tab view · esc close");
+});
+
+test("a narrow footer drops the position, then the last keys, and keeps esc", (t) => {
+  const made = pane(t, [new ChecksView(() => [run()])]);
+  made.render(80);
+  made.handleInput(KEY.up);
+  assert.equal(footer(made, 66), "end resume · ←→ command · ↑↓ scroll · tab view · esc close");
+  assert.equal(footer(made, 54), "end resume · ←→ command · tab view · esc close");
+  assert.equal(footer(made, 37), "end resume · tab view · esc close");
+  assert.equal(footer(made, 26), "tab view · esc close");
+  assert.equal(footer(made, 16), "esc close");
+});
+
+test("narrow tabs keep the active one visible and clickable", (t) => {
+  const made = pane(t, everyView());
+  const tabs = () => made.render(36)[1].slice(1, -1).replaceAll("\x1b[0m", "").trim();
+  assert.equal(tabs(), "Context  Checks  Changes  Diagr…");
+  for (const label of ["Checks", "Changes", "Diagrams", "Agents"]) {
+    made.handleInput(KEY.tab);
+    assert.ok(tabs().includes(label), `${label}: ${tabs()}`);
+  }
+  assert.equal(tabs(), "… Changes  Diagrams  Agents");
+  assert.deepEqual(made.handleMouse(click(1, { x: 4 })), { handled: true });
+  assert.match(text(made), /recorded edits/);
+});
+
+test("tabs that are cut off or left out cannot be clicked where they are not drawn", (t) => {
+  const made = pane(t, everyView());
+  const tabs = (width) => made.render(width)[1].replaceAll("\x1b[0m", "");
+  for (let i = 0; i < 3; i++) made.handleInput(KEY.tab);
+  assert.equal(tabs(14), "│ … Diagrams │");
+  assert.equal(tabs(26), "│ … Changes  Diagrams  … │");
+  for (const x of [23, 24, 25]) assert.equal(made.handleMouse(click(1, { x })), undefined);
+  assert.equal(tabs(28), "│ … Changes  Diagrams  Ag… │");
+  assert.equal(made.handleMouse(click(1, { x: 25 })), undefined);
+  assert.deepEqual(made.handleMouse(click(1, { x: 24 })), { handled: true });
+  assert.match(tabs(28), /Agents/);
 });
 
 test("checks: output cannot reach the terminal raw", (t) => {

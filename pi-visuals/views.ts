@@ -80,7 +80,7 @@ class Selection<T> {
 export class ContextView implements View {
   readonly id = "context";
   readonly label = "Context";
-  readonly hint = "↑↓ scroll";
+  readonly hints = ["↑↓ scroll"];
   private readonly load: () => { usage: UsageSummary; runs: CheckRun[]; changes: PromptChanges[]; diagrams: Diagram[]; agents: AgentRun[] };
 
   constructor(load: ContextView["load"]) {
@@ -136,8 +136,9 @@ export class ChecksView implements View {
     this.now = now;
   }
 
-  get hint(): string {
-    return this.runs.current ? "←→ command · ↑↓ pause · end resume" : "";
+  get hints(): string[] {
+    if (!this.runs.current) return [];
+    return this.frozen ? ["end resume", "←→ command", "↑↓ scroll"] : ["←→ command", "↑ pause"];
   }
 
   refresh(): void {
@@ -216,7 +217,6 @@ export function fileRows(files: readonly FileChange[], width: number, paint: Pai
 export class ChangesView implements View {
   readonly id = "changes";
   readonly label = "Changes";
-  readonly hint = "←→ prompt · enter diffs · ↑↓ scroll";
   private readonly prompts = new Selection<PromptChanges>((prompt) => prompt.id);
   private readonly load: () => PromptChanges[];
   private readonly open = new Set<string>();
@@ -225,6 +225,10 @@ export class ChangesView implements View {
 
   constructor(load: () => PromptChanges[]) {
     this.load = load;
+  }
+
+  get hints(): string[] {
+    return this.prompts.current ? ["←→ prompt", "enter diffs", "↑↓ scroll"] : [];
   }
 
   refresh(): void {
@@ -307,13 +311,16 @@ const SPAN_COLOR = { border: "borderMuted", text: "text", edge: "accent", edgeLa
 export class DiagramsView implements View {
   readonly id = "diagrams";
   readonly label = "Diagrams";
-  readonly hint = "←→ diagram · s source · ↑↓ scroll";
   private readonly diagrams = new Selection<Diagram>((diagram) => diagram.key);
   private readonly load: () => Diagram[];
   private source = false;
 
   constructor(load: () => Diagram[]) {
     this.load = load;
+  }
+
+  get hints(): string[] {
+    return this.diagrams.current ? ["←→ diagram", "s source", "↑↓ scroll"] : [];
   }
 
   refresh(): void {
@@ -398,7 +405,7 @@ export function displayNames(runs: readonly { name: string }[]): string[] {
 export class AgentsView implements View {
   readonly id = "agents";
   readonly label = "Agents";
-  readonly hint = "↑↓ scroll";
+  readonly hints = ["↑↓ scroll"];
   private readonly load: () => (AgentRun & { depth: number })[];
 
   constructor(load: () => (AgentRun & { depth: number })[]) {

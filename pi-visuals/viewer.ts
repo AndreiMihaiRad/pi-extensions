@@ -27,8 +27,8 @@ export type KeyOutcome = "reset" | "keep" | undefined;
 export interface View {
   readonly id: string;
   readonly label: string;
-  /** Key help for the footer; empty when none of the view's own keys would do anything. */
-  readonly hint: string;
+  /** Key help for the footer, most useful first; empty when none of the view's own keys would do anything. */
+  readonly hints: readonly string[];
   /** Starts at the bottom and stays there until the user scrolls up. */
   readonly tail?: boolean;
   render(width: number, paint: Paint): Rendered;
@@ -46,6 +46,17 @@ export interface View {
 /** Makes text from tools, files and models safe to draw: no escape sequences or controls, tabs as spaces. */
 export function plain(text: string): string {
   return replaceControlCharacters(stripTerminalSequences(text).replace(/\t/g, "    "));
+}
+
+/** Joins what fits: the position goes first, then the view's last hints, and `esc close` never. */
+function footer(position: string | undefined, hints: readonly string[], width: number): string {
+  const shared = ["tab view", "esc close"];
+  const choices = [
+    [...(position === undefined ? [] : [position]), ...hints, ...shared],
+    ...hints.map((_, i) => [...hints.slice(0, hints.length - i), ...shared]),
+    shared,
+  ].map((parts) => parts.join(" · "));
+  return choices.find((text) => visibleWidth(text) <= width) ?? "esc close";
 }
 
 export class Pane implements Component {
@@ -207,23 +218,36 @@ export class Pane implements Component {
     this.scroll = this.active.tail && this.following ? maxScroll : Math.min(this.scroll, maxScroll);
     this.layout = { bodyTop: 2 + headRows.length, bodyRows, maxScroll, tabs: [] };
 
-    let column = 2;
-    const tabs = this.views.map((view) => {
-      this.layout.tabs.push({ from: column, to: column + visibleWidth(view.label), view });
+    // When narrow, tabs on the left make room until the active one is fully visible.
+    const active = this.views.indexOf(this.active);
+    let first = 0;
+    const activeEnd = (): number =>
+      visibleWidth(this.views.slice(first, active + 1).map((view) => view.label).join("  ")) +
+      (first > 0 ? 2 : 0) +
+      (active < this.views.length - 1 ? 1 : 0);
+    while (first < active && activeEnd() > inner) first++;
+    const more = first > 0 ? this.paint.fg("dim", "… ") : "";
+    // Without room for a cut-off mark after the active tab, it is the last one.
+    const shown = this.views.slice(first, activeEnd() > inner ? active + 1 : undefined);
+    let column = first > 0 ? 4 : 2;
+    const total = column - 2 + visibleWidth(shown.map((view) => view.label).join("  "));
+    const edge = 2 + (total > inner ? inner - 1 : inner);
+    const tabs = shown.map((view) => {
+      // Only cells that are drawn can be clicked.
+      if (column < edge) this.layout.tabs.push({ from: column, to: Math.min(edge, column + visibleWidth(view.label)), view });
       column += visibleWidth(view.label) + 2;
       return view === this.active ? this.paint.bold(this.paint.fg("accent", view.label)) : this.paint.fg("muted", view.label);
     });
     const visible = body.slice(this.scroll, this.scroll + bodyRows);
-    const position = maxScroll > 0 ? `${Math.round((this.scroll / maxScroll) * 100)}% · ` : "";
-    const hint = this.active.hint ? `${this.active.hint} · ` : "";
+    const position = maxScroll > 0 ? `${Math.round((this.scroll / maxScroll) * 100)}%` : undefined;
     const line = "─".repeat(Math.max(0, width - 2));
     return [
       border(`╭${line}╮`),
-      row(tabs.join("  ")),
+      row(more + tabs.join("  ")),
       ...headRows.map(row),
       ...visible.map(row),
       ...Array.from({ length: bodyRows - visible.length }, () => row("")),
-      row(this.paint.fg("dim", `${position}${hint}tab view · esc close`)),
+      row(this.paint.fg("dim", footer(position, this.active.hints, inner))),
       border(`╰${line}╯`),
     ].map((text) => truncateToWidth(text, width, ""));
   }
