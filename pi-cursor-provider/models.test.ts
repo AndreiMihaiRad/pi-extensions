@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join as pathJoin } from "node:path";
 import { create, toBinary } from "@bufbuild/protobuf";
 import { GetUsableModelsResponseSchema, ModelDetailsSchema, ThinkingDetailsSchema } from "./proto/agent_pb.ts";
-import { getSupportedThinkingLevels, type Model } from "@earendil-works/pi-ai";
+import { getSupportedThinkingLevels, normalizeContext, type Model } from "@earendil-works/pi-ai";
 import { streamSimple } from "@earendil-works/pi-ai/api/openai-completions";
 import bundledModels from "./cursor-models-raw.json" with { type: "json" };
 import {
@@ -231,9 +231,9 @@ describe("Pi serialization with offline fixture transport", () => {
     // Include omitted effort: older Pi/SDK callers may not serialize an off value.
     for (const level of [undefined, ...getSupportedThinkingLevels(config)]) {
       let payload: Record<string, unknown> | undefined;
-      const result = await streamSimple(config, {
+      const result = await streamSimple(config, normalizeContext({
         messages: [{ role: "user", content: "fixture", timestamp: 0 }],
-      }, {
+      }), {
         apiKey: "test",
         reasoning: level === "off" ? undefined : level,
         maxTokens: 16,

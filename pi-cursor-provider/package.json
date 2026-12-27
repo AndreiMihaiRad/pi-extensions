@@ -16,8 +16,8 @@
     "openai-compatible"
   ],
   "peerDependencies": {
-    "@earendil-works/pi-ai": ">=0.84.0 <1.0.0",
-    "@earendil-works/pi-coding-agent": ">=0.84.0 <1.0.0"
+    "@earendil-works/pi-ai": "*",
+    "@earendil-works/pi-coding-agent": "*"
   },
   "engines": {
     "node": ">=22.19.0"
@@ -70,8 +70,8 @@
   "devDependencies": {
     "@bufbuild/buf": "1.76.0",
     "@bufbuild/protoc-gen-es": "2.10.2",
-    "@earendil-works/pi-ai": "0.85.1",
-    "@earendil-works/pi-coding-agent": "0.85.1",
+    "@earendil-works/pi-ai": "1.12.0",
+    "@earendil-works/pi-coding-agent": "1.12.0",
     "typescript": "^6.0.3",
     "vitest": "^4.1.3"
   }

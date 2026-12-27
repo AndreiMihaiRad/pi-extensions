@@ -11,7 +11,7 @@ Compared with upstream, it adds image input, checkpoint-preserving compaction an
 
 ## Requirements
 
-* [Pi](https://github.com/earendil-works/pi-mono) 0.84 or newer, under the `@earendil-works` package namespace
+* [Pi](https://github.com/earendil-works/pi-mono) 1.12 or newer. The type checks and tests run against 1.12.0
 * [Node.js](https://nodejs.org) 22.19 or newer
 * An active [Cursor](https://cursor.com) subscription
 

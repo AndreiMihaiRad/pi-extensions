@@ -4,6 +4,10 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Changed
+
+* **Breaking:** Pi 1.12 is now the oldest supported version, and the one the type checks and tests run against. The peer dependency range no longer excludes Pi 1.x.
+
 ## [0.2.2] - 2026-12-15
 
 ### Fixed

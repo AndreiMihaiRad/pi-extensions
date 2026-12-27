@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { streamSimple } from "@earendil-works/pi-ai/api/openai-completions";
-import type { Model } from "@earendil-works/pi-ai";
+import { normalizeContext, type Model } from "@earendil-works/pi-ai";
 import { BinaryWriter, WireType } from "@bufbuild/protobuf/wire";
 import { parseCursorError } from "./cursor-errors.js";
 import { __testInternals, getProxyAuthToken, setBridgeFactoryForTests, startProxy, stopProxy } from "./proxy.js";
@@ -167,9 +167,9 @@ describe("native error propagation through Pi", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const starts = emitErrorFromBridge(nativeError);
     const port = await startProxy(async () => "test");
-    const result = await streamSimple(model(port), {
+    const result = await streamSimple(model(port), normalizeContext({
       messages: [{ role: "user", content: "synthetic test", timestamp: 0 }],
-    }, { apiKey: getProxyAuthToken() }).result();
+    }), { apiKey: getProxyAuthToken() }).result();
     expect(result.stopReason).toBe("error");
     expect(result.errorMessage).toBe(nativeMessage);
     expect(result.content).toEqual([]);
