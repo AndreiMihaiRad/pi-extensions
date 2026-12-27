@@ -35,7 +35,10 @@ pi install "$PWD/pi-cursor-provider"
 | Repository root | New extensions, cross-package work, repository setup | Every local extension loaded, plus the commands below |
 | A package directory | Focused work on that package | The package's own `.pi/` prompts, skills and settings |
 
-`AGENTS.md` applies in both cases. Root commands:
+`AGENTS.md` applies in both cases. `.pi/APPEND_SYSTEM.md` applies only to root sessions, not to their
+subagents: it tells the model when to draw diagrams and when to point you to `/visuals`.
+
+Root commands:
 
 - `/new-extension <name> <purpose>`: create a package
 - `/build <package> <change>`: implement, verify and review a change
