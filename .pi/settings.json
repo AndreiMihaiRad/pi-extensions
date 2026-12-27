@@ -1,0 +1,11 @@
+{
+  "packages": [
+    "../pi-compact-tools",
+    "../pi-cursor-provider",
+    "../pi-session-autoname",
+    "../pi-subscription-usage",
+    "npm:pi-subagents",
+    "npm:pi-web-access",
+    "npm:pi-lens"
+  ]
+}

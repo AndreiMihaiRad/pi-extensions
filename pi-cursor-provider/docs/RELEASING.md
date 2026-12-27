@@ -20,12 +20,11 @@ Every user-visible change adds a line under `## [Unreleased]` in `CHANGELOG.md` 
 ## Cutting a release
 
 1. Confirm `npm run check` passes on a clean tree and the dogfood session in this repository works (`pi -p --no-session --provider cursor --model composer-2.5 "Reply with exactly: ok"`).
-2. Choose the version from the Unreleased entries. Rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD` and add a new empty `## [Unreleased]` above it.
-3. Set `version` in `package.json` and `package-lock.json` (`npm version X.Y.Z --no-git-tag-version`).
-4. Commit as `release: vX.Y.Z` and create an annotated tag: `git tag -a vX.Y.Z -m "vX.Y.Z"`.
+2. Choose the version from the Unreleased entries and commit all other work.
+3. From the repository root, run `npm run release -- pi-cursor-provider X.Y.Z` (or `patch`, `minor`, `major`). It repeats the check, dates the changelog, sets the version, commits as `release: pi-cursor-provider vX.Y.Z` and creates the annotated tag. It does not push.
 
 Pi shows changelog entries newer than the last seen version after a version increase, so the heading format matters.
 
 ## Tags
 
-`vX.Y.Z` tags belong to this product. The upstream project's tags are kept under `upstream/` (for example `upstream/v0.3.1`) so they cannot collide with the product's version line.
+Tags are named `pi-cursor-provider-vX.Y.Z`, because this repository holds several packages. Versions up to 0.2.2 predate this scheme and used plain `vX.Y.Z` tags. The upstream project's tags are kept under `upstream/` (for example `upstream/v0.3.1`) so they cannot collide with the product's version line.

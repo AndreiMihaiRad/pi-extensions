@@ -1,0 +1,69 @@
+# pi-extensions
+
+Extensions for the [Pi](https://pi.dev) coding agent. Each directory is a self-contained Pi package.
+
+| Package | Purpose |
+| --- | --- |
+| [pi-compact-tools](pi-compact-tools/README.md) | One line per built-in tool call, output on demand |
+| [pi-cursor-provider](pi-cursor-provider/README.md) | Cursor models through OAuth and a local OpenAI-compatible proxy |
+| [pi-session-autoname](pi-session-autoname/README.md) | Session names from the first prompt |
+| [pi-subscription-usage](pi-subscription-usage/README.md) | Floating panel with subscription usage and balances |
+
+## Setup
+
+Requires Node 22.19 or newer and Pi.
+
+```bash
+npm run setup    # npm ci in every package
+npm run check    # layout checks, then each package's own check
+pi               # start at the root; approve project trust when asked
+```
+
+`npm run setup -- <package>` and `npm run check -- <package>` limit the work to one package.
+
+To use an extension in your other projects, install it from the checkout. Pi loads it in place:
+
+```bash
+pi install "$PWD/pi-cursor-provider"
+```
+
+## Where to start Pi
+
+| Start in | For | You get |
+| --- | --- | --- |
+| Repository root | New extensions, cross-package work, repository setup | Every local extension loaded, plus the commands below |
+| A package directory | Focused work on that package | The package's own `.pi/` prompts, skills and settings |
+
+`AGENTS.md` applies in both cases. Root commands:
+
+- `/new-extension <name> <purpose>`: create a package
+- `/build <package> <change>`: implement, verify and self-review a change
+- `/review [package or range]`: read-only review
+
+After editing an extension, run `/reload` or restart Pi.
+
+## Release
+
+Packages are versioned separately and tagged `<package>-vX.Y.Z`. On a clean tree, with entries under
+`## [Unreleased]` in the package changelog:
+
+```bash
+npm run release -- pi-compact-tools minor    # or patch, major, or an exact version
+```
+
+This runs the package's checks, dates the changelog, sets the version, commits and creates the tag.
+It never pushes; it prints the push command. For a first release, pass the version already in
+`package.json`, such as `0.1.0`.
+
+## Layout
+
+```text
+AGENTS.md              shared rules, inherited by package sessions
+.pi/settings.json      local packages and development tools for root sessions
+.pi/prompts/           root commands
+.pi/skills/            Pi extension development guide
+.pi-lens.json          pi-lens: no automatic formatting or fixes
+scripts/packages.mjs   setup and check runner
+scripts/release.mjs    version, changelog, commit and tag for one package
+<package>/             one Pi package
+```

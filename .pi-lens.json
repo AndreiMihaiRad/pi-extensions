@@ -1,0 +1,9 @@
+{
+  "ignore": [
+    "pi-cursor-provider/proto/**",
+    "pi-cursor-provider/cursor-models-raw.json"
+  ],
+  "format": { "enabled": false },
+  "autofix": { "enabled": false },
+  "actionableWarnings": { "autoFix": { "enabled": false } }
+}
