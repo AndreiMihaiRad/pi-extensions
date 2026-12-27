@@ -1,5 +1,5 @@
 ---
-description: Create a new extension package, from API check to passing tests
+description: Create a new extension package, from API check to reviewed code
 argument-hint: "<name> <purpose>"
 ---
 # Create an extension
@@ -7,12 +7,13 @@ argument-hint: "<name> <purpose>"
 Package: $1
 Purpose: ${@:2}
 
-Use the pi-extension skill. If the name or purpose is missing, ask.
+If the name or purpose is missing, ask. Otherwise run through to the end without stopping for approval.
 
-1. Restate the user-visible behavior in one or two sentences. Check whether Pi, a setting or an existing package already provides it; if so, say that and stop.
-2. Find the needed API in the installed Pi docs and the closest example. Ask only about choices that change behavior, permissions or dependencies.
-3. Create the package with the skill's layout. Implement the smallest version that delivers the purpose, with tests for its logic and wiring.
-4. Register it in the root `.pi/settings.json` and the `README.md` table.
-5. Run `npm install` in the package, `npm run check -- $1` from the root, and the skill's load check. Fix what fails.
+1. Restate the user-visible behavior in one or two sentences.
+2. Ask `api-scout` which API and example fit, and whether Pi, a setting or an existing package already provides this. If so, say that and stop.
+3. Choose the smallest design that delivers the purpose. Ask the user only about choices that change behavior, permissions or dependencies.
+4. Give `extension-builder` the behavior, the design and the scout's findings. It creates the package with the pi-extension skill's layout, tests its logic and wiring, and registers it in the root `.pi/settings.json` and `README.md`.
+5. Run `npm run check -- $1` from the root and the skill's load check.
+6. Have `extension-reviewer` review the package. Fix the findings you can confirm and check again.
 
 Finish with what it does, how to try it (`/reload`), the checks that ran and the known limits.

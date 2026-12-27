@@ -1,0 +1,13 @@
+{
+  "$comment": "Models per role. Apply with `npm run models -- <profile>`, which writes them to .pi/settings.json. 'orchestrator' is the root session itself; the other roles are subagent names. 'thinking' is a Pi thinking level.",
+  "profiles": {
+    "hybrid": {
+      "orchestrator": { "model": "anthropic/claude-opus-5-6", "thinking": "high" },
+      "api-scout": { "model": "anthropic/claude-sonnet-5-6", "thinking": "medium" },
+      "extension-builder": { "model": "anthropic/claude-sonnet-5-6", "thinking": "high" },
+      "extension-reviewer": { "model": "openai/gpt-6.3-astra", "thinking": "medium" },
+      "researcher": { "model": "openai/gpt-6.2-sol", "thinking": "high" },
+      "oracle": { "model": "anthropic/claude-opus-5-6", "thinking": "high" }
+    }
+  }
+}

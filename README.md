@@ -37,8 +37,34 @@ pi install "$PWD/pi-cursor-provider"
 `AGENTS.md` applies in both cases. Root commands:
 
 - `/new-extension <name> <purpose>`: create a package
-- `/build <package> <change>`: implement, verify and self-review a change
+- `/build <package> <change>`: implement, verify and review a change
 - `/review [package or range]`: read-only review
+
+These commands use three subagents, which you can also ask for by name:
+
+| Agent | Does | Edits files |
+| --- | --- | --- |
+| `api-scout` | Looks up the installed Pi's API and existing patterns | No |
+| `extension-builder` | Implements one change in one package and runs its checks | Yes |
+| `extension-reviewer` | Reviews a change it did not write | No |
+
+There are no approval steps. Pi asks only when a choice changes behavior, permissions or
+dependencies. The agents do not load the extensions in this repository, so a half-finished one
+cannot break them. They load only `pi-anthropic-auth`, which Claude subscriptions need; install it
+with `pi install npm:@gotgenes/pi-anthropic-auth`, or remove the `extensions` line in
+`.pi/agents/*.md`.
+
+### Models
+
+`.pi/model-profiles.json` sets the model for the root session and for each subagent, including the
+built-in `researcher` and `oracle`. `hybrid` is the only profile for now: Claude writes, GPT reviews.
+
+```bash
+npm run models              # list profiles; * marks the active one
+npm run models -- hybrid    # write a profile to .pi/settings.json
+```
+
+Start a new Pi session after switching.
 
 After editing an extension, run `/reload` or restart Pi.
 
@@ -58,12 +84,15 @@ It never pushes; it prints the push command. For a first release, pass the versi
 ## Layout
 
 ```text
-AGENTS.md              shared rules, inherited by package sessions
-.pi/settings.json      local packages and development tools for root sessions
-.pi/prompts/           root commands
-.pi/skills/            Pi extension development guide
-.pi-lens.json          pi-lens: no automatic formatting or fixes
-scripts/packages.mjs   setup and check runner
-scripts/release.mjs    version, changelog, commit and tag for one package
-<package>/             one Pi package
+AGENTS.md                shared rules, inherited by package sessions
+.pi/settings.json        local packages and development tools for root sessions
+.pi/model-profiles.json  models per role
+.pi/prompts/             root commands
+.pi/agents/              subagents for looking up, building and reviewing
+.pi/skills/              Pi extension development guide
+.pi-lens.json            pi-lens: no automatic formatting or fixes
+scripts/models.mjs       apply a model profile
+scripts/packages.mjs     setup and check runner
+scripts/release.mjs      version, changelog, commit and tag for one package
+<package>/               one Pi package
 ```

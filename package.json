@@ -8,6 +8,7 @@
   "scripts": {
     "setup": "node scripts/packages.mjs setup",
     "check": "node scripts/packages.mjs check",
-    "release": "node scripts/release.mjs"
+    "release": "node scripts/release.mjs",
+    "models": "node scripts/models.mjs"
   }
 }

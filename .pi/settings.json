@@ -7,5 +7,32 @@
     "npm:pi-subagents",
     "npm:pi-web-access",
     "npm:pi-lens"
-  ]
+  ],
+  "defaultProvider": "anthropic",
+  "defaultModel": "claude-opus-5-6",
+  "defaultThinkingLevel": "high",
+  "subagents": {
+    "agentOverrides": {
+      "api-scout": {
+        "model": "anthropic/claude-sonnet-5-6",
+        "thinking": "medium"
+      },
+      "extension-builder": {
+        "model": "anthropic/claude-sonnet-5-6",
+        "thinking": "high"
+      },
+      "extension-reviewer": {
+        "model": "openai/gpt-6.3-astra",
+        "thinking": "medium"
+      },
+      "researcher": {
+        "model": "openai/gpt-6.2-sol",
+        "thinking": "high"
+      },
+      "oracle": {
+        "model": "anthropic/claude-opus-5-6",
+        "thinking": "high"
+      }
+    }
+  }
 }

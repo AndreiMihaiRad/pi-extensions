@@ -17,6 +17,13 @@ Read what exists of these; package rules win over this file inside that package:
 
 For Pi API questions and new packages, use the root skill `.pi/skills/pi-extension/SKILL.md`.
 
+## Subagents
+
+Root sessions have `api-scout` (Pi API questions), `extension-builder` (one change in one package)
+and `extension-reviewer` (after a behavior change). Prefer them to the generic `scout`, `worker`
+and `reviewer`. Do small edits directly. Run only one builder per package at a time, and only one
+that creates a package, since that edits root files.
+
 ## Rules
 
 - Keep a change inside one package. Packages never import from each other.
