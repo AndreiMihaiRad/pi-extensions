@@ -1,0 +1,9 @@
+{
+  "defaultProvider": "cursor",
+  "packages": [
+    "..",
+    "npm:pi-subagents",
+    "npm:pi-web-access",
+    "npm:pi-lens"
+  ]
+}

@@ -1,0 +1,2 @@
+# Keep the board's linked task files visible even with a global tasks/ ignore.
+!/tasks/
