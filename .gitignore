@@ -4,8 +4,8 @@ node_modules/
 .DS_Store
 
 # Pi runtime state, at the root and in packages
-.pi/npm/
-.pi/git/
-.pi/sessions/
+**/.pi/npm/
+**/.pi/git/
+**/.pi/sessions/
 .pi-lens/
 .pi-subagents/
