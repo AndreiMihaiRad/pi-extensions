@@ -1,6 +1,6 @@
 {
   "name": "pi-visuals",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Pi extension that draws viz diagrams inline and adds a viewer for checks, edits, diagrams and subagents",
   "type": "module",

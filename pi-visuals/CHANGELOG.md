@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-27
+
 ### Fixed
 
 - The Context tab wraps its note about Pi's estimate on narrow terminals instead of cutting it off.
