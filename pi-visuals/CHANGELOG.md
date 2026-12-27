@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- The Context tab wraps its note about Pi's estimate on narrow terminals instead of cutting it off.
+- The Checks tab no longer lists command, pause and resume keys before there is a Bash call to use them on.
+
 ## [0.1.0] - 2026-12-27
 
 ### Added

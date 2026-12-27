@@ -35,6 +35,16 @@ test("checks: follows the tail, freezes when scrolled, and resumes at the end", 
   assert.match(text(made), /2\/2 other/);
 });
 
+test("checks: the footer offers command keys only once there is a run", (t) => {
+  let current = [];
+  const made = pane(t, [new ChecksView(() => current)]);
+  const footer = () => made.render(80).at(-2);
+  assert.match(footer(), /^│ tab view · esc close +│$/);
+  current = [run()];
+  made.refresh();
+  assert.match(footer(), / ←→ command · ↑↓ pause · end resume · tab view · esc close /);
+});
+
 test("checks: output cannot reach the terminal raw", (t) => {
   const made = pane(t, [new ChecksView(() => [run({ text: "10%\r100%\n\x1b[2Jred\x07\ttab" })])]);
   const shown = text(made);
@@ -97,6 +107,20 @@ test("agents: numbered duplicates, and no chart when narrow", (t) => {
   assert.match(text(made, 80), /scout #1 +done +\^ +\*/);
   assert.doesNotMatch(text(made, 40), /\^/);
   assert.match(text(made, 40), /scout #2 +running/);
+});
+
+test("context: the estimate note wraps when narrow and stays on one row when wide", (t) => {
+  const note = "Pi's estimate: last reported usage plus trailing messages";
+  const usage = { text: "Context", high: false };
+  const made = pane(t, [new ContextView(() => ({ usage, runs: [], changes: [], diagrams: [], agents: [] }))]);
+  const rows = (width) => made.render(width).map((row) => row.slice(1, -1).trim());
+  const narrow = rows(30);
+  const start = narrow.findIndex((row) => row.startsWith("Pi's"));
+  const end = narrow.indexOf("", start);
+  assert.ok(end - start > 1);
+  assert.equal(narrow.slice(start, end).join(" "), note);
+  const wide = rows(80);
+  assert.equal(wide[wide.indexOf(note) + 1], "");
 });
 
 const everyView = () => {

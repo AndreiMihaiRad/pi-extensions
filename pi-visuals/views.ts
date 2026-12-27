@@ -95,7 +95,7 @@ export class ContextView implements View {
       const used = Math.round((cells * usage.percent) / 100);
       body.push(paint.fg(usage.high ? "warning" : "accent", "█".repeat(used)) + paint.fg("dim", "░".repeat(cells - used)));
     }
-    body.push(paint.fg("dim", "Pi's estimate: last reported usage plus trailing messages"), "");
+    body.push(...wrap("Pi's estimate: last reported usage plus trailing messages", width).map((line) => paint.fg("dim", line)), "");
     const active = (count: number): string => (count > 0 ? `, ${count} active` : "");
     const running = runs.filter((run) => run.status === "running" || run.status === "pending").length;
     const working = agents.filter((run) => ["queued", "running", "stopping"].includes(run.status)).length;
@@ -124,7 +124,6 @@ const RUN_COLOR: Record<RunStatus, "muted" | "accent" | "success" | "error" | "w
 export class ChecksView implements View {
   readonly id = "checks";
   readonly label = "Checks";
-  readonly hint = "←→ command · ↑↓ pause · end resume";
   readonly tail = true;
   private readonly runs = new Selection<CheckRun>((run) => run.id);
   private readonly load: () => CheckRun[];
@@ -135,6 +134,10 @@ export class ChecksView implements View {
   constructor(load: () => CheckRun[], now: () => number = Date.now) {
     this.load = load;
     this.now = now;
+  }
+
+  get hint(): string {
+    return this.runs.current ? "←→ command · ↑↓ pause · end resume" : "";
   }
 
   refresh(): void {

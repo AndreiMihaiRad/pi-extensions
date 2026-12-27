@@ -27,7 +27,7 @@ export type KeyOutcome = "reset" | "keep" | undefined;
 export interface View {
   readonly id: string;
   readonly label: string;
-  /** Key help for the footer. */
+  /** Key help for the footer; empty when none of the view's own keys would do anything. */
   readonly hint: string;
   /** Starts at the bottom and stays there until the user scrolls up. */
   readonly tail?: boolean;
@@ -215,6 +215,7 @@ export class Pane implements Component {
     });
     const visible = body.slice(this.scroll, this.scroll + bodyRows);
     const position = maxScroll > 0 ? `${Math.round((this.scroll / maxScroll) * 100)}% · ` : "";
+    const hint = this.active.hint ? `${this.active.hint} · ` : "";
     const line = "─".repeat(Math.max(0, width - 2));
     return [
       border(`╭${line}╮`),
@@ -222,7 +223,7 @@ export class Pane implements Component {
       ...headRows.map(row),
       ...visible.map(row),
       ...Array.from({ length: bodyRows - visible.length }, () => row("")),
-      row(this.paint.fg("dim", `${position}${this.active.hint} · tab view · esc close`)),
+      row(this.paint.fg("dim", `${position}${hint}tab view · esc close`)),
       border(`╰${line}╯`),
     ].map((text) => truncateToWidth(text, width, ""));
   }
