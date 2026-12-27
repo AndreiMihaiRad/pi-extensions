@@ -8,6 +8,7 @@ Extensions for the [Pi](https://pi.dev) coding agent. Each directory is a self-c
 | [pi-cursor-provider](pi-cursor-provider/README.md) | Cursor models through OAuth and a local OpenAI-compatible proxy |
 | [pi-session-autoname](pi-session-autoname/README.md) | Session names from the first prompt |
 | [pi-subscription-usage](pi-subscription-usage/README.md) | Floating panel with subscription usage and balances |
+| [pi-visuals](pi-visuals/README.md) | Inline `viz` diagrams and a viewer for checks, edits, diagrams and subagents |
 
 ## Setup
 

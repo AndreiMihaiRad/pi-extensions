@@ -1,0 +1,41 @@
+{
+  "name": "pi-visuals",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Pi extension that draws viz diagrams inline and adds a viewer for checks, edits, diagrams and subagents",
+  "type": "module",
+  "author": "Andrei Rad",
+  "keywords": [
+    "pi-package",
+    "pi"
+  ],
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "pi": {
+    "extensions": [
+      "./index.ts"
+    ],
+    "skills": [
+      "./skills"
+    ]
+  },
+  "scripts": {
+    "test": "node --test",
+    "typecheck": "tsc --noEmit",
+    "check": "npm run typecheck && npm test"
+  },
+  "dependencies": {
+    "lovely-mermaid": "0.3.3"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-coding-agent": "1.12.0",
+    "@earendil-works/pi-tui": "1.12.0",
+    "@types/node": "^22.19.0",
+    "typescript": "^6.0.3"
+  }
+}

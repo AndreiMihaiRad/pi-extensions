@@ -4,6 +4,7 @@
     "../pi-cursor-provider",
     "../pi-session-autoname",
     "../pi-subscription-usage",
+    "../pi-visuals",
     "npm:pi-subagents",
     "npm:pi-web-access",
     "npm:pi-lens"
