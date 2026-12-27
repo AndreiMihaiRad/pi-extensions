@@ -4,6 +4,7 @@
   "private": true,
   "description": "Pi extension that draws viz diagrams inline and adds a viewer for checks, edits, diagrams and subagents",
   "type": "module",
+  "license": "MIT",
   "author": "Andrei Rad",
   "keywords": [
     "pi-package",

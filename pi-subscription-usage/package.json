@@ -4,6 +4,7 @@
   "private": true,
   "description": "Pi extension with a floating subscription usage and balance panel",
   "type": "module",
+  "license": "MIT",
   "author": "Andrei Rad",
   "keywords": [
     "pi-package",

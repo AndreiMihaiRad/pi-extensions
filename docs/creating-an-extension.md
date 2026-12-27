@@ -14,7 +14,7 @@ From the repository root:
 
 ```bash
 mkdir pi-hello
-cp pi-session-autoname/{package.json,tsconfig.json} pi-hello/
+cp pi-session-autoname/{package.json,tsconfig.json,LICENSE} pi-hello/
 ```
 
 In `pi-hello/package.json`, change `name` to `pi-hello` (it must match the folder) and update

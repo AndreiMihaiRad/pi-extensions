@@ -45,3 +45,8 @@ pi -e ./pi-visuals
 - Extensions run with your full user permissions. Read the code before you install one, here or
   anywhere else.
 - The packages are not published to npm. You install them from a clone, and Pi loads them in place.
+
+## License
+
+[MIT](LICENSE). `pi-cursor-provider` is a fork and also credits its original author in
+[its own license file](pi-cursor-provider/LICENSE).

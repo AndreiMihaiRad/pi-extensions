@@ -4,6 +4,7 @@
   "private": true,
   "description": "Pi extension that names a session from its first prompt",
   "type": "module",
+  "license": "MIT",
   "author": "Andrei Rad",
   "keywords": [
     "pi-package",

@@ -4,6 +4,7 @@
   "private": true,
   "description": "Pi extension that collapses built-in tool results to one line",
   "type": "module",
+  "license": "MIT",
   "author": "Andrei Rad",
   "keywords": [
     "pi-package",

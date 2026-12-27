@@ -30,6 +30,7 @@ Before building, check whether a setting, prompt template or skill already does 
 pi-<name>/
 ├── package.json
 ├── package-lock.json
+├── LICENSE          MIT, copied from the root
 ├── tsconfig.json
 ├── index.ts          default export: the extension factory
 ├── index.test.mjs
@@ -41,7 +42,7 @@ Add a package-level `.pi/` or `docs/` only when the package outgrows its README.
 
 `package.json` essentials:
 
-- `name` equals the directory; `private: true`; `type: "module"`; version starts at `0.1.0`.
+- `name` equals the directory; `private: true`; `license: "MIT"`; `type: "module"`; version starts at `0.1.0`.
 - `keywords` includes `pi-package`; `pi.extensions` is `["./index.ts"]`.
 - `scripts`: `typecheck` (`tsc --noEmit`), `test` (`node --test`), `check` (both). Use Vitest only if
   the tests need it.
