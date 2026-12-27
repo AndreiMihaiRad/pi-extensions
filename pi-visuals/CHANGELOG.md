@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-27
+
 ### Added
 
 - `viz` blocks in finished replies are drawn inline: arrays, matrices, bars, trees and memory layouts.
