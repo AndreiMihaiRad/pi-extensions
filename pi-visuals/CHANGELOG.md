@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-27
+
 ### Added
 
 - `/visuals changes` also shows the edits of finished subagents, one entry per child, and `context` has a
