@@ -1,6 +1,6 @@
 ---
 name: builder
-description: Implements one described change in one extension package, with tests, and runs its checks. Use for a new package or a change to more than three files. The only agent that edits files.
+description: Implements one described change in one extension package, with tests, and runs its checks. Use for a new package or a change to more than three source files. The only agent that edits files.
 aliases: worker
 tools: read, grep, find, ls, bash, edit, write, contact_supervisor
 extensions: ~/.pi/agent/npm/node_modules/@gotgenes/pi-anthropic-auth

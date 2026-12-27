@@ -99,7 +99,8 @@ sleep 5; $T list-panes -a -F '#{session_name} #{pane_current_command} #{pane_cur
 Keep `-f /dev/null`: without it, the user's tmux plugins can restore their saved sessions into this
 server, and your keystrokes land in a real shell. Go on only if there is exactly one pane, `try`, in
 the temporary directory and running Pi (`node` or `pi`). Shell variables do not survive between tool
-calls, so set `T` and `W` again each time.
+calls, so set `T` and `W` again each time. Make one call at a time: parallel calls type into the same
+pane and spoil each other's captures.
 
 ```bash
 T="tmux -L pi-try -f /dev/null"; W=<printed path>

@@ -28,9 +28,10 @@ Root sessions have four subagents. Use them instead of the generic ones.
 | `builder` | One change in one package, with tests. The only one that edits files |
 | `reviewer` | Looks for defects in a change it did not write |
 
-Decide who does the work before reading code. Do quick lookups and changes to at most three files
-yourself. For anything larger, also when asked in plain language, go through these steps and skip
-those that don't apply:
+Decide who does the work before reading code. Do quick lookups yourself, and changes to at most three
+source files; tests, README and changelog don't count. If you already know the exact edit, make it
+instead of describing it to the builder. For anything larger, also when asked in plain language, go
+through these steps and skip those that don't apply. Small changes still get steps 4 and 5:
 
 1. **Look up.** `librarian`, for an unfamiliar API or another package's data. Run independent
    questions in parallel.
@@ -42,8 +43,9 @@ those that don't apply:
    the rest by resuming the builder. Repeat only after substantial fixes, and at most twice.
 
 You make the decisions and write the final answer. Don't redo a subagent's work; read only the lines
-it cites. When a run finishes, its notice may be cut short: read the output file it names, and don't
-guess the path before then.
+it cites. Subagents run in the background: with nothing else to do, end your turn instead of waiting,
+and the completion notice brings the result. Read the output file it names only if the notice is cut
+short.
 
 ## Rules
 

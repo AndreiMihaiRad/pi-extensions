@@ -24,6 +24,6 @@ Reply in under a page:
 
 ## Try, after it is built
 
-Follow "Live terminal check" in the pi-extension skill exactly; it keeps your keystrokes out of the user's own shells. Go through the states and input above, at 110 and 60 columns, and compare them with the design or the README.
+Follow "Live terminal check" in the pi-extension skill exactly; it keeps your keystrokes out of the user's own shells. For a new interface, go through the states and input above at 110 and 60 columns. For a change, try only what it affects. Compare with the design or the README.
 
 Reply with what works, then each problem with the steps, a short screen capture and the expected result. Name what you could not try.
