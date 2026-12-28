@@ -1,6 +1,6 @@
 {
   "name": "pi-subscription-usage",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Pi extension with a floating subscription usage and balance panel",
   "type": "module",

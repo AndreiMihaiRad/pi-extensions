@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-28
+
 ### Added
 
 - Monthly spend limits of company plans: Claude `spend` and OpenAI `spend_control`, shown as a bar
