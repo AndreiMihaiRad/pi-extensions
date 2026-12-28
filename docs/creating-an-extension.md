@@ -74,7 +74,10 @@ real `~/.pi` folder.
 2. Add a `CHANGELOG.md` with your first entry under `## [Unreleased]`.
 3. Add `"../pi-hello"` to `packages` in `.pi/settings.json`.
 4. Add a row to the table in the root `README.md`.
-5. Install and check:
+5. If the package has no runtime `dependencies`, add `"pi-hello/index.ts"` to `pi.extensions` in
+   the root `package.json`, so people can install it from GitHub without a clone. A package with
+   dependencies stays out: that install runs `npm install` at the top level only.
+6. Install and check:
 
    ```bash
    cd pi-hello && npm install && cd ..

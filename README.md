@@ -8,6 +8,7 @@ install the ones you like and ignore the rest.
 | [pi-compact-tools](pi-compact-tools/README.md) | A quieter transcript: one line per tool call, output on demand |
 | [pi-cursor-provider](pi-cursor-provider/README.md) | The models of your Cursor subscription, inside Pi |
 | [pi-session-autoname](pi-session-autoname/README.md) | Readable session names, taken from your first prompt |
+| [pi-session-usage](pi-session-usage/README.md) | The current session's cache hit rate and recorded cost |
 | [pi-subscription-usage](pi-subscription-usage/README.md) | A floating panel with subscription limits and balances |
 | [pi-visuals](pi-visuals/README.md) | Diagrams in replies, and a viewer for checks, edits and subagents |
 
@@ -45,6 +46,8 @@ pi -e ./pi-visuals
 - Extensions run with your full user permissions. Read the code before you install one, here or
   anywhere else.
 - The packages are not published to npm. You install them from a clone, and Pi loads them in place.
+  The ones without runtime dependencies also install straight from GitHub; see
+  [Getting started](docs/getting-started.md#install-from-github-without-a-clone).
 
 ## License
 

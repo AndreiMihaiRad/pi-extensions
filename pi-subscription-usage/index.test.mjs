@@ -13,6 +13,7 @@ import {
   MIN_TERM_ROWS,
   PANEL_MAX_HEIGHT,
   PANEL_WIDTH,
+  PROVIDERS,
   classifyHttpFailure,
   codexAccountId,
   formatCountdown,
@@ -310,7 +311,7 @@ describe("T8 renderPanelLines", () => {
     for (const line of lines) assert.ok(cols(line) <= PANEL_WIDTH, `too wide: ${line}`);
     assert.ok(lines.some((l) => l.includes("Claude")));
     assert.ok(lines.some((l) => l.includes("OpenAI")));
-    assert.ok(lines.some((l) => l.includes("5h") && l.includes("13%") && l.includes("2h19m")));
+    assert.ok(lines.some((l) => l.includes("5h ━━╸") && l.includes("13%")));
     assert.ok(lines.some((l) => l.includes("7d") && l.includes("2%")));
   });
   test("four full cards (3 + 3 + 4 + 2 body lines): exactly 14 lines, none truncated, each <= 30 cols", () => {
@@ -408,6 +409,7 @@ describe("T10 render never leaks anything but fixed reasons", () => {
     "no balance",
     "no USD balance",
     "limited",
+    "no limit",
   ];
   test("each CardIssue renders only fixed text; fake token absent", () => {
     for (const issue of issues) {
@@ -614,16 +616,27 @@ describe("T13 limited rows", () => {
       fetchedAtMs: NOW,
     },
   });
-  test("a limited window ends with ` limited`; others do not", () => {
+  test("a limited window shows `limited` in place of the bar; others keep the bar", () => {
     const body = renderPanelLines([limitedCard()], PANEL_WIDTH, NOW, plain).slice(1, -1).map((l) => l.slice(1, -1).trimEnd());
-    assert.deepEqual(body, [" OpenCode Go", " 5h  100% 29d23h limited", " 7d   46% 2h00m"]);
+    assert.deepEqual(body, [" OpenCode Go", " 5h limited            100%", " 7d ━━━━━━━━╸─────────  46%"]);
+  });
+  test("below 7 bar cells a limited row falls back to the bar, then to the percent alone", () => {
+    for (const w of [4, 12, 16, 18, 19, 20]) {
+      for (const line of renderPanelLines([limitedCard()], w, NOW, plain)) assert.ok(cols(line) <= w, `${w}: ${line}`);
+    }
+    assert.equal(renderPanelLines([limitedCard()], 19, NOW, plain)[2], "│ 5h limited 100% │");
+    assert.equal(renderPanelLines([limitedCard()], 18, NOW, plain)[2], "│ 5h ━━━━━━ 100% │");
   });
   test("limited window paints percent and marker in error, even below 80%", () => {
     const tagged = (kind, text) => `<${kind}>${text}</${kind}>`;
     const card = limitedCard();
     card.last.windows[0].usedPercent = 10;
     const lines = renderPanelLines([card], PANEL_WIDTH, NOW, tagged);
-    assert.ok(lines.some((l) => l.includes("<error> 5h   10%</error>") && l.includes("<error> limited</error>")));
+    assert.ok(
+      lines.some(
+        (l) => l.includes("<error>5h</error>") && l.includes("<error>limited           </error>") && l.includes("<error> 10%</error>"),
+      ),
+    );
   });
   test("limited rows fit in 30 columns", () => {
     for (const line of renderPanelLines([limitedCard()], PANEL_WIDTH, NOW, plain)) assert.ok(cols(line) <= PANEL_WIDTH);
@@ -631,9 +644,9 @@ describe("T13 limited rows", () => {
 });
 
 describe("T14 size constants", () => {
-  test("panel is 14 lines tall (2 borders + 3 + 3 + 4 + 2 body) and needs 6 rows of headroom", () => {
-    assert.equal(PANEL_MAX_HEIGHT, 14);
-    assert.equal(MIN_TERM_ROWS, 20);
+  test("panel is 16 lines tall (2 borders + 4 + 4 + 4 + 2 body) and needs 6 rows of headroom", () => {
+    assert.equal(PANEL_MAX_HEIGHT, 16);
+    assert.equal(MIN_TERM_ROWS, 22);
     assert.equal(MIN_TERM_ROWS, PANEL_MAX_HEIGHT + 6);
     assert.equal(PANEL_WIDTH, 30);
     assert.equal(ext.MIN_TERM_COLS, 100);
@@ -720,6 +733,7 @@ function startPanel(t, { isConfigured, apiKey, fetchImpl, stage = "shown", offli
   handlers.session_start({}, ctx);
   t.after(() => handlers.session_shutdown());
   return {
+    ctx,
     advance: (ms) => {
       now += ms;
     },
@@ -942,5 +956,368 @@ describe("T16 shutdown completes the overlay via done(), never hide() (I3)", () 
     await settle();
     assert.equal(requests, 2);
     assert.deepEqual([panel.panels[0].done, panel.panels[0].hide], [1, 0]);
+  });
+});
+
+// Redacted shapes of the corporate replies (recorded 2026-11-10; amounts are examples, not account data).
+const usdMinor = (minor) => ({ amount_minor: minor, currency: "USD", exponent: 2 });
+const CLAUDE_CORPORATE = {
+  five_hour: null,
+  seven_day: null,
+  spend: { used: usdMinor(31225), limit: usdMinor(135000), percent: 23 },
+  extra_usage: { used_credits: 31225, monthly_limit: 135000, utilization: 23.13 },
+};
+const OPENAI_CORPORATE = {
+  rate_limit: null,
+  spend_control: {
+    individual_limit: { unit: "credit", limit: "34000", used: "361.73", used_percent: 1, remaining_percent: 99, reset_at: 1_796_083_201 },
+  },
+};
+const near = (actual, expected, msg) =>
+  assert.ok(actual !== undefined && Math.abs(actual - expected) < 1e-6, `${msg}: got ${actual}, want ${expected}`);
+const NOV_1 = Date.UTC(2026, 10, 1);
+
+describe("T17 parseAnthropicUsage — monthly spend", () => {
+  test("corporate spend with null windows; reset is the next UTC month start", () => {
+    const s = parseAnthropicUsage(CLAUDE_CORPORATE, NOW);
+    assert.deepEqual(s.windows, []);
+    near(s.spend.used, 312.25, "used");
+    near(s.spend.limit, 1350, "limit");
+    near(s.spend.usedPercent, (312.25 / 1350) * 100, "percent");
+    assert.equal(s.spend.unit, "USD");
+    assert.equal(s.spend.resetsAtMs, NOV_1);
+  });
+  test("December rolls the reset into January", () => {
+    assert.equal(parseAnthropicUsage(CLAUDE_CORPORATE, Date.UTC(2026, 11, 31, 23, 59)).spend.resetsAtMs, Date.UTC(2027, 0, 1));
+  });
+  test("windows and spend together are both kept; windows alone carry no spend", () => {
+    const s = parseAnthropicUsage({ ...ANTHROPIC_FIXTURE, spend: CLAUDE_CORPORATE.spend }, NOW);
+    assert.deepEqual(s.windows.map((w) => w.label), ["5h", "7d"]);
+    near(s.spend.used, 312.25, "used");
+    assert.equal("spend" in parseAnthropicUsage(ANTHROPIC_FIXTURE, NOW), false);
+  });
+  test("missing or zero limit gives the amount without a percent", () => {
+    for (const limit of [undefined, usdMinor(0)]) {
+      const s = parseAnthropicUsage({ spend: { used: usdMinor(500), limit } }, NOW);
+      near(s.spend.used, 5, "used");
+      assert.equal(s.spend.limit, undefined);
+      assert.equal(s.spend.usedPercent, undefined);
+    }
+  });
+  test("non-USD, bad exponent or non-finite minor amount and no windows → undefined", () => {
+    for (const used of [
+      { amount_minor: 1, currency: "EUR", exponent: 2 },
+      { amount_minor: 1, currency: "USD", exponent: 7 },
+      { amount_minor: 1, currency: "USD", exponent: 1.5 },
+      { amount_minor: Infinity, currency: "USD", exponent: 2 },
+      { amount_minor: "100", currency: "USD", exponent: 2 },
+      null,
+    ]) {
+      assert.equal(parseAnthropicUsage({ spend: { used } }, NOW), undefined, JSON.stringify(used));
+    }
+  });
+  test("spend over the limit clamps the percent to 100", () => {
+    near(parseAnthropicUsage({ spend: { used: usdMinor(2000), limit: usdMinor(1000) } }, NOW).spend.usedPercent, 100, "percent");
+  });
+});
+
+describe("T18 parseCodexUsage — spend_control", () => {
+  test("corporate spend_control with null rate_limit; reset_at seconds → ms", () => {
+    const s = parseCodexUsage(OPENAI_CORPORATE, NOW);
+    assert.deepEqual(s.windows, []);
+    near(s.spend.used, 361.73, "used");
+    near(s.spend.limit, 34000, "limit");
+    near(s.spend.usedPercent, (361.73 / 34000) * 100, "percent");
+    assert.equal(s.spend.unit, "credits");
+    assert.equal(s.spend.resetsAtMs, 1_796_083_201_000);
+  });
+  test("windows and spend together; a weekly-only plan still drops the short window", () => {
+    const json = { ...codexFixture(18_000, 604_800, "prolite"), spend_control: OPENAI_CORPORATE.spend_control };
+    const s = parseCodexUsage(json, NOW);
+    assert.deepEqual(s.windows.map((w) => w.label), ["7d"]);
+    near(s.spend.used, 361.73, "used");
+  });
+  test("zero limit gives no percent", () => {
+    const s = parseCodexUsage({ spend_control: { individual_limit: { limit: "0", used: "5" } } }, NOW);
+    near(s.spend.used, 5, "used");
+    assert.equal(s.spend.usedPercent, undefined);
+    assert.equal(s.spend.limit, undefined);
+  });
+  test("unparseable amounts and an empty reply → undefined", () => {
+    for (const used of ["1e3", " 5", "", null, "9".repeat(400)]) {
+      assert.equal(parseCodexUsage({ spend_control: { individual_limit: { limit: "34000", used } } }, NOW), undefined, String(used).slice(0, 8));
+    }
+    assert.equal(parseCodexUsage({ rate_limit: null, spend_control: null }, NOW), undefined);
+  });
+});
+
+describe("T20 bar and spend rows", () => {
+  const winCard = (pct, label = "5h") => ({ title: "Claude", stale: false, last: { windows: [{ label, usedPercent: pct }], fetchedAtMs: NOW } });
+  const spendCard = (title, spend) => ({ title, stale: false, last: { windows: [], spend, fetchedAtMs: NOW } });
+  const bar = (pct) => renderPanelLines([winCard(pct)], PANEL_WIDTH, NOW, plain)[2];
+  test("half-cell rounding at 0%, 0.4%, ~1%, 13%, 100% and clamped 250%", () => {
+    assert.equal(bar(0), "│ 5h ──────────────────   0% │");
+    assert.equal(bar(0.4), "│ 5h ──────────────────   0% │");
+    assert.equal(bar(1.13), "│ 5h ╸─────────────────   1% │");
+    assert.equal(bar(13), "│ 5h ━━╸───────────────  13% │");
+    assert.equal(bar(100), "│ 5h ━━━━━━━━━━━━━━━━━━ 100% │");
+    assert.equal(bar(250), "│ 5h ━━━━━━━━━━━━━━━━━━ 100% │");
+  });
+  test("the spend row has no label and a 3-cell wider bar", () => {
+    const lines = renderPanelLines(
+      [spendCard("Claude", { used: 319.49, limit: 1350, usedPercent: (319.49 / 1350) * 100, unit: "USD" })],
+      PANEL_WIDTH,
+      NOW,
+      plain,
+    );
+    assert.deepEqual(lines.slice(1, -1), ["│ Claude                     │", "│ ━━━━━────────────────  24% │"]);
+  });
+  test("a card with windows and spend keeps window labels; the spend row follows them", () => {
+    const card = { title: "OpenAI", stale: false, last: parseCodexUsage({ ...codexFixture(18_000, 604_800), spend_control: OPENAI_CORPORATE.spend_control }, NOW) };
+    assert.deepEqual(renderPanelLines([card], PANEL_WIDTH, NOW, plain).slice(1, -1), [
+      "│ OpenAI                     │",
+      "│ 5h ━━━━━━━╸──────────  42% │",
+      "│ 7d ━╸────────────────   7% │",
+      "│ ╸────────────────────   1% │",
+    ]);
+  });
+  test("colours by role and threshold", () => {
+    const tag = (kind, text) => `<${kind}>${text}</>`;
+    const lines = renderPanelLines([spendCard("Claude", { used: 1, limit: 4, usedPercent: 24, unit: "USD" })], PANEL_WIDTH, NOW, tag);
+    assert.equal(lines[1], "│<accent> Claude</>                     │");
+    assert.equal(lines[2], "│ <success>━━━━━</><dim>────────────────</> <success> 24%</> │");
+    const hot = { title: "Claude", stale: true, last: { windows: [{ label: "5h", usedPercent: 85 }, { label: "7d", usedPercent: 50 }], fetchedAtMs: NOW } };
+    const hotLines = renderPanelLines([hot], PANEL_WIDTH, NOW, tag);
+    assert.ok(hotLines[1].startsWith("│<warning> Claude stale <1m</>"));
+    assert.ok(hotLines[2].includes("<error>5h</>") && hotLines[2].includes("<error> 85%</>"));
+    assert.ok(hotLines[3].includes("<warning>7d</>") && hotLines[3].includes("<warning> 50%</>"));
+  });
+  test("a no-limit spend row carries no percent", () => {
+    const lines = renderPanelLines([spendCard("Claude", { used: 5, unit: "USD" })], PANEL_WIDTH, NOW, plain);
+    assert.deepEqual(lines.slice(1, -1), [
+      "│ Claude                     │",
+      "│ no limit                   │",
+    ]);
+  });
+  test("a stale spend card shows its age; the bar row is unchanged", () => {
+    const card = { ...spendCard("Claude", { used: 1, limit: 4, usedPercent: 24, unit: "USD" }), stale: true };
+    card.last.fetchedAtMs = NOW - 12 * MIN;
+    const lines = renderPanelLines([card], PANEL_WIDTH, NOW, plain);
+    assert.equal(lines[1], "│ Claude stale 12m           │");
+    assert.equal(lines[2], "│ ━━━━━────────────────  24% │");
+  });
+});
+
+const fourCards = () => [
+  { title: "Claude", stale: false, last: parseAnthropicUsage({ ...ANTHROPIC_FIXTURE, spend: { used: usdMinor(31949), limit: usdMinor(135000) } }, NOW) },
+  {
+    title: "OpenAI",
+    stale: false,
+    last: parseCodexUsage({ ...codexFixture(18_000, 604_800), spend_control: OPENAI_CORPORATE.spend_control }, NOW),
+  },
+  {
+    title: "OpenCode Go",
+    stale: false,
+    last: parseOpenCodeGoUsage(
+      { usage: { rolling: { status: "rate-limited", percent: 100 }, weekly: { status: "ok", percent: 46 }, monthly: { status: "ok", percent: 81 } } },
+      NOW,
+    ),
+  },
+  { title: "DeepSeek", stale: false, last: parseDeepSeekBalance(deepseekFixture([usdInfo("12.34")]), NOW) },
+];
+
+describe("T21 four full cards", () => {
+  test("worst case (4 + 4 + 4 + 2 body lines) at PANEL_WIDTH: exactly PANEL_MAX_HEIGHT lines, none truncated", () => {
+    const lines = renderPanelLines(fourCards(), PANEL_WIDTH, NOW, plain);
+    assert.deepEqual(lines, [
+      "╭────────────────────────────╮",
+      "│ Claude                     │",
+      "│ 5h ━━╸───────────────  13% │",
+      "│ 7d ╸─────────────────   2% │",
+      "│ ━━━━━────────────────  24% │",
+      "│ OpenAI                     │",
+      "│ 5h ━━━━━━━╸──────────  42% │",
+      "│ 7d ━╸────────────────   7% │",
+      "│ ╸────────────────────   1% │",
+      "│ OpenCode Go                │",
+      "│ 5h limited            100% │",
+      "│ 7d ━━━━━━━━╸─────────  46% │",
+      "│ mo ━━━━━━━━━━━━━━╸───  81% │",
+      "│ DeepSeek                   │",
+      "│ bal   $12.34               │",
+      "╰────────────────────────────╯",
+    ]);
+    assert.equal(lines.length, PANEL_MAX_HEIGHT);
+  });
+  test("every width 4..30: within width and height, characters ASCII plus ╭╮╰╯─│━╸", () => {
+    for (let w = 4; w <= PANEL_WIDTH; w++) {
+      const lines = renderPanelLines(fourCards(), w, NOW, plain);
+      assert.ok(lines.length <= PANEL_MAX_HEIGHT, `${w}: ${lines.length} lines`);
+      for (const line of lines) {
+        assert.ok(cols(line) <= w, `${w}: ${line}`);
+        assert.match(line, /^[\x20-\x7e╭╮╰╯─│━╸]*$/);
+      }
+    }
+  });
+  test("the four stale cards still fit at PANEL_WIDTH", () => {
+    const cards = fourCards().map((c) => ({ ...c, stale: true, last: { ...c.last, fetchedAtMs: NOW - 3 * DAY } }));
+    const lines = renderPanelLines(cards, PANEL_WIDTH, NOW, plain);
+    assert.equal(lines.length, PANEL_MAX_HEIGHT);
+    for (const line of lines) assert.ok(cols(line) <= PANEL_WIDTH, line);
+    assert.ok(lines.includes("│ OpenCode Go stale 3d00h    │"));
+  });
+});
+
+describe("T22 provider list", () => {
+  test("card order is Claude, OpenAI, OpenCode Go, DeepSeek", () => {
+    assert.deepEqual(
+      PROVIDERS.map((p) => [p.id, p.title]),
+      [
+        ["anthropic", "Claude"],
+        ["openai-codex", "OpenAI"],
+        ["opencode-go", "OpenCode Go"],
+        ["deepseek", "DeepSeek"],
+      ],
+    );
+  });
+  test("every endpoint is https; each request carries Pi's getProviderAuth key as a Bearer token to its own endpoint", async (t) => {
+    for (const p of PROVIDERS) assert.ok(p.url.startsWith("https://"), p.url);
+    const requests = [];
+    const panel = startPanel(t, {
+      isConfigured: () => true,
+      apiKey: (id) => "FAKE-" + id,
+      fetchImpl: async (url, init) => {
+        requests.push([url, init.headers.Authorization]);
+        return new Response("", { status: 500 });
+      },
+    });
+    await panel.refresh();
+    assert.deepEqual(requests.sort(), [
+      ["https://api.anthropic.com/api/oauth/usage", "Bearer FAKE-anthropic"],
+      ["https://api.deepseek.com/user/balance", "Bearer FAKE-deepseek"],
+      ["https://chatgpt.com/backend-api/wham/usage", "Bearer FAKE-openai-codex"],
+      ["https://opencode.ai/zen/go/v1/usage", "Bearer FAKE-opencode-go"],
+    ]);
+  });
+});
+
+describe("T24 Pi's getProviderAuth has no panel deadline; the request has its own; shutdown stops the request", () => {
+  const settle = () => new Promise((r) => setImmediate(r));
+  const never = () => new Promise(() => {});
+
+  test("a getProviderAuth that has not settled has no panel deadline: the provider stays in flight and is never asked twice", async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    let requests = 0;
+    const panel = startPanel(t, {
+      isConfigured: (id) => id === "deepseek",
+      apiKey: () => "unused",
+      fetchImpl: async () => {
+        requests++;
+        return deepseekReply("1.00");
+      },
+    });
+    const lookup = t.mock.method(panel.ctx.modelRegistry, "getProviderAuth", never);
+    let done = false;
+    void panel.refresh().then(() => (done = true));
+    await settle();
+    t.mock.timers.tick(3 * ext.FETCH_TIMEOUT_MS);
+    await settle();
+    assert.equal(done, false, "the first refresh is still waiting for Pi");
+    panel.advance(ext.MANUAL_MIN_GAP_MS);
+    await panel.refresh();
+    assert.equal(panel.notice(), "usage panel: DeepSeek: fetch in progress");
+    assert.equal(lookup.mock.callCount(), 1);
+    assert.equal(requests, 0);
+    assert.deepEqual(panel.body(), [" DeepSeek", " no data yet"]);
+  });
+
+  test("a slow getProviderAuth still gets its request, and the request has its own deadline", async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    let release;
+    const gate = new Promise((r) => (release = r));
+    const signals = [];
+    const panel = startPanel(t, {
+      isConfigured: (id) => id === "deepseek",
+      apiKey: () => "unused",
+      fetchImpl: (_url, init) => {
+        signals.push(init.signal);
+        return new Promise((_resolve, reject) => init.signal.addEventListener("abort", () => reject(init.signal.reason)));
+      },
+    });
+    t.mock.method(panel.ctx.modelRegistry, "getProviderAuth", async () => {
+      await gate;
+      return { auth: { apiKey: "sk-deepseek-FAKE-0123456789" } };
+    });
+    let done = false;
+    const pending = panel.refresh().then(() => (done = true));
+    await settle();
+    t.mock.timers.tick(2 * ext.FETCH_TIMEOUT_MS);
+    release();
+    await settle();
+    assert.equal(signals.length, 1, "the request starts once Pi answers");
+    assert.equal(signals[0].aborted, false);
+    t.mock.timers.tick(ext.FETCH_TIMEOUT_MS - 1);
+    await settle();
+    assert.equal(done, false);
+    t.mock.timers.tick(1);
+    await pending;
+    assert.equal(signals[0].aborted, true);
+    assert.deepEqual(panel.body(), [" DeepSeek", " unavailable"]);
+  });
+
+  test("session shutdown while Pi's credential lookup is pending: no fetch starts once the lookup settles", async (t) => {
+    for (const shutdown of [false, true]) {
+      await t.test(shutdown ? "shutdown" : "control: no shutdown", async (t2) => {
+        let release;
+        const gate = new Promise((r) => (release = r));
+        let requests = 0;
+        const panel = startPanel(t2, {
+          isConfigured: (id) => id === "deepseek",
+          apiKey: () => "unused",
+          fetchImpl: async () => {
+            requests++;
+            return deepseekReply("12.34");
+          },
+        });
+        // A key that would authorize the request: only the shutdown keeps it from being sent.
+        t2.mock.method(panel.ctx.modelRegistry, "getProviderAuth", async () => {
+          await gate;
+          return { auth: { apiKey: "sk-deepseek-FAKE-0123456789" } };
+        });
+        const pending = panel.refresh();
+        await settle();
+        if (shutdown) panel.shutdown();
+        release();
+        await pending;
+        await settle();
+        assert.equal(requests, shutdown ? 0 : 1);
+      });
+    }
+  });
+});
+
+describe("T25 bar rows size the bar from the rendered label", () => {
+  test("a Codex reply without limit_window_seconds renders primary / secondary with the exact percent at PANEL_WIDTH", () => {
+    const reply = JSON.parse(JSON.stringify(codexFixture(undefined, undefined)));
+    const card = { title: "OpenAI", stale: false, last: parseCodexUsage(reply, NOW) };
+    assert.deepEqual(renderPanelLines([card], PANEL_WIDTH, NOW, plain), [
+      "╭────────────────────────────╮",
+      "│ OpenAI                     │",
+      "│ primary ━━━━━╸───────  42% │",
+      "│ secondary ━──────────   7% │",
+      "╰────────────────────────────╯",
+    ]);
+  });
+  test("labels of 1 to 9 characters keep the bar, the percent and the right margin at PANEL_WIDTH", () => {
+    for (let n = 1; n <= 9; n++) {
+      for (const limited of [false, true]) {
+        const label = "x".repeat(n);
+        const card = { title: "OpenAI", stale: false, last: { windows: [{ label, usedPercent: 100, limited }], fetchedAtMs: NOW } };
+        const line = renderPanelLines([card], PANEL_WIDTH, NOW, plain)[2];
+        assert.equal(cols(line), PANEL_WIDTH, line);
+        assert.ok(line.startsWith("│ " + label + " "), line);
+        assert.ok(line.endsWith(" 100% │"), line);
+      }
+    }
   });
 });

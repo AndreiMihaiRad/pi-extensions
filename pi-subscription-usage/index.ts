@@ -4,9 +4,9 @@
  * One non-capturing top-right overlay, mounted via `ctx.ui.custom()` at
  * `session_start` (TUI mode only), toggled with `handle.setHidden()` and ended
  * once through the factory's `done()` callback at `session_shutdown`. It shows Anthropic
- * (Claude) and OpenAI Codex subscription usage, OpenCode Go window usage and the
- * DeepSeek USD balance, polled every 5 minutes with read-only GETs. A provider
- * Pi reports as unconfigured gets no card and no request. See
+ * (Claude) and OpenAI Codex usage — rolling windows where the plan has them, and the
+ * monthly spend or credit limit of the corporate plans — OpenCode Go window usage and
+ * the DeepSeek USD balance, polled every 5 minutes with read-only GETs. A provider Pi reports as unconfigured gets no card and no request. See
  * README.md and docs/providers.md.
  *
  * Invariants kept here (cited as I1–I12 below):
@@ -21,7 +21,8 @@
  *   flag; the factory starts no timers and makes no requests.
  * - I5 everything (UI, scheduling, network) is gated on `ctx.mode === "tui"`.
  * - I6 nothing throws into Pi; failures become a `CardIssue`.
- * - I7 every plain panel line is <= width and <= PANEL_MAX_HEIGHT lines.
+ * - I7 every plain panel line is <= width, at most PANEL_MAX_HEIGHT lines; characters are
+ *   ASCII plus `╭╮╰╯─│━╸`.
  * - I8 known payload keys only; percent clamped 0..100; non-finite dropped.
  * - I9 auto-poll 5 min; every automatic fetch is serviced on
  *   the 30 s tick (a due fetch runs up to 30 s late); a non-429 failure of a
@@ -51,9 +52,9 @@ export const FETCH_TIMEOUT_MS = 10_000;
 export const RETRY_MS = 30_000;
 export const MANUAL_MIN_GAP_MS = 30_000;
 export const PANEL_WIDTH = 30;
-export const PANEL_MAX_HEIGHT = 14;
+export const PANEL_MAX_HEIGHT = 16;
 export const MIN_TERM_COLS = 100;
-export const MIN_TERM_ROWS = 20;
+export const MIN_TERM_ROWS = 22;
 export const ANCHOR = "top-right" as const;
 export const MARGIN = { top: 1, right: 1 };
 export const COMMAND = "usage-panel";
@@ -63,6 +64,7 @@ const ANTHROPIC_URL = "https://api.anthropic.com/api/oauth/usage";
 const CODEX_URL = "https://chatgpt.com/backend-api/wham/usage";
 const OPENCODE_GO_URL = "https://opencode.ai/zen/go/v1/usage";
 const DEEPSEEK_URL = "https://api.deepseek.com/user/balance";
+const ALLOWED_URLS: ReadonlySet<string> = new Set([ANTHROPIC_URL, CODEX_URL, OPENCODE_GO_URL, DEEPSEEK_URL]);
 
 // ---------------------------------------------------------------------------
 // 2. Types + pure logic (no I/O, no clock reads; `nowMs` is injected)
@@ -83,6 +85,15 @@ export interface UsageWindow {
   /** The provider reports this window as exhausted (OpenCode Go `status: "rate-limited"`). */
   limited?: boolean;
 }
+/** A monthly spend or credit limit. */
+export interface UsageSpend {
+  /** `used / limit`, clamped 0..100; absent when `limit` is missing or not > 0. */
+  usedPercent?: number;
+  used: number;
+  limit?: number;
+  unit: "USD" | "credits";
+  resetsAtMs?: number;
+}
 export interface UsageBalance {
   currency: "USD";
   /** Finite, >= 0; absent when the reply has no USD entry. */
@@ -91,6 +102,7 @@ export interface UsageBalance {
 }
 export interface UsageSnapshot {
   windows: UsageWindow[];
+  spend?: UsageSpend;
   balance?: UsageBalance;
   fetchedAtMs: number;
 }
@@ -110,7 +122,43 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
 
 const clampPercent = (n: number): number => Math.min(100, Math.max(0, n));
 
-/** Anthropic `/api/oauth/usage`: only `five_hour` / `seven_day` are read (I8). */
+/** Display-only money: a finite number or a strict decimal string (no exponent, no padding), else undefined. */
+function parseAmount(v: unknown): number | undefined {
+  const n = typeof v === "number" ? v : typeof v === "string" && /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : Number.NaN;
+  return Number.isFinite(n) ? n : undefined; // a long decimal string overflows to ±Infinity (I8)
+}
+
+/** A spend reading; `usedPercent` only when `limit` is finite and > 0, so a missing limit never divides by zero. */
+function makeSpend(
+  used: number,
+  limit: number | undefined,
+  unit: UsageSpend["unit"],
+  resetsAtMs: number | undefined,
+): UsageSpend {
+  const hasLimit = limit !== undefined && Number.isFinite(limit) && limit > 0;
+  return {
+    used,
+    unit,
+    ...(hasLimit ? { limit, usedPercent: clampPercent((used / limit) * 100) } : {}),
+    ...(resetsAtMs !== undefined && Number.isFinite(resetsAtMs) ? { resetsAtMs } : {}),
+  };
+}
+
+/** `{amount_minor, exponent, currency: "USD"}` → dollars; any other currency or shape → undefined. */
+function minorUsd(v: unknown): number | undefined {
+  if (!isObject(v) || v.currency !== "USD") return undefined;
+  const minor = v.amount_minor;
+  const exp = v.exponent;
+  if (typeof minor !== "number" || !Number.isFinite(minor)) return undefined;
+  if (typeof exp !== "number" || !Number.isInteger(exp) || exp < 0 || exp > 6) return undefined;
+  return minor / 10 ** exp;
+}
+
+/**
+ * Anthropic `/api/oauth/usage`: only `five_hour` / `seven_day` and `spend.{used,limit}` are read (I8).
+ * The reply carries no spend reset time; the dashboard resets the spend limit at the first instant
+ * of the next UTC month, so that is the reset kept.
+ */
 export function parseAnthropicUsage(json: unknown, nowMs: number): UsageSnapshot | undefined {
   if (!isObject(json)) return undefined;
   const windows: UsageWindow[] = [];
@@ -129,7 +177,17 @@ export function parseAnthropicUsage(json: unknown, nowMs: number): UsageSnapshot
       ...(Number.isFinite(resets) ? { resetsAtMs: resets } : {}),
     });
   }
-  return windows.length ? { windows, fetchedAtMs: nowMs } : undefined;
+  let spend: UsageSpend | undefined;
+  if (isObject(json.spend)) {
+    const used = minorUsd(json.spend.used);
+    if (used !== undefined) {
+      const now = new Date(nowMs);
+      const nextMonth = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1);
+      spend = makeSpend(used, minorUsd(json.spend.limit), "USD", nextMonth);
+    }
+  }
+  if (!windows.length && !spend) return undefined;
+  return { windows, ...(spend ? { spend } : {}), fetchedAtMs: nowMs };
 }
 
 /**
@@ -140,20 +198,21 @@ export const CODEX_WEEKLY_ONLY_PLANS: readonly string[] = ["prolite"];
 const WEEK_SECONDS = 604_800;
 
 /**
- * Codex `/backend-api/wham/usage`: only `plan_type` and `rate_limit.{primary,secondary}_window`
- * are read (I8). On a weekly-only plan, windows with a known duration under 7d are dropped
- * (unless that would leave none).
+ * Codex `/backend-api/wham/usage`: only `plan_type`, `rate_limit.{primary,secondary}_window` and
+ * `spend_control.individual_limit.{limit,used,reset_at}` are read (I8). On a weekly-only plan,
+ * windows with a known duration under 7d are dropped (unless that would leave none).
  */
 export function parseCodexUsage(json: unknown, nowMs: number): UsageSnapshot | undefined {
-  if (!isObject(json) || !isObject(json.rate_limit)) return undefined;
+  if (!isObject(json)) return undefined;
   const weeklyOnly = typeof json.plan_type === "string" && CODEX_WEEKLY_ONLY_PLANS.includes(json.plan_type);
   const windows: UsageWindow[] = [];
   const shortWindows: UsageWindow[] = [];
+  const rateLimit = isObject(json.rate_limit) ? json.rate_limit : {};
   for (const [key, fallback] of [
     ["primary_window", "primary"],
     ["secondary_window", "secondary"],
   ] as const) {
-    const win = json.rate_limit[key];
+    const win = rateLimit[key];
     if (!isObject(win)) continue;
     const used = win.used_percent;
     if (typeof used !== "number" || !Number.isFinite(used)) continue;
@@ -168,7 +227,18 @@ export function parseCodexUsage(json: unknown, nowMs: number): UsageSnapshot | u
     (short ? shortWindows : windows).push(entry);
   }
   if (!windows.length) windows.push(...shortWindows);
-  return windows.length ? { windows, fetchedAtMs: nowMs } : undefined;
+  let spend: UsageSpend | undefined;
+  const limitInfo = isObject(json.spend_control) ? json.spend_control.individual_limit : undefined;
+  if (isObject(limitInfo)) {
+    const used = parseAmount(limitInfo.used);
+    const resetAt = limitInfo.reset_at;
+    if (used !== undefined) {
+      const resetsAtMs = typeof resetAt === "number" && Number.isFinite(resetAt) ? resetAt * 1000 : undefined;
+      spend = makeSpend(used, parseAmount(limitInfo.limit), "credits", resetsAtMs);
+    }
+  }
+  if (!windows.length && !spend) return undefined;
+  return { windows, ...(spend ? { spend } : {}), fetchedAtMs: nowMs };
 }
 
 /** OpenCode Go `GET /zen/go/v1/usage` (undocumented): only `usage.{rolling,weekly,monthly}.{percent,resetsAt,status}` are read (I8). */
@@ -193,12 +263,6 @@ export function parseOpenCodeGoUsage(json: unknown, nowMs: number): UsageSnapsho
     });
   }
   return windows.length ? { windows, fetchedAtMs: nowMs } : undefined;
-}
-
-/** Display-only money: a finite number or a strict decimal string (no exponent, no padding), else undefined. */
-function parseAmount(v: unknown): number | undefined {
-  const n = typeof v === "number" ? v : typeof v === "string" && /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : Number.NaN;
-  return Number.isFinite(n) ? n : undefined; // a long decimal string overflows to ±Infinity (I8)
 }
 
 /** DeepSeek `GET /user/balance`: only `is_available` and the `USD` entry's `total_balance` are read (I8). */
@@ -294,9 +358,15 @@ function issueLines(issue: CardIssue): string[] {
   }
 }
 
+const LIMITED = "limited";
+
 /**
- * Boxed panel lines. Every line's plain text is <= `width` columns before
- * `paint` adds ANSI; characters are ASCII plus `╭╮╰╯─│`; at most PANEL_MAX_HEIGHT lines.
+ * Boxed panel lines. Each card is a title row and one row per window, monthly spend or
+ * balance, with no blank rows between cards. A window row is its `5h` / `7d` / `mo` label, a
+ * half-cell line bar (left out below 3 cells) and percent; a `limited` window shows `limited`
+ * in place of the bar. The spend row has no label and a 3-cell wider bar. A balance row is
+ * `bal` and the USD amount. Every line's plain text is <= `width` columns before `paint` adds
+ * ANSI; characters are ASCII plus `╭╮╰╯─│━╸`; at most PANEL_MAX_HEIGHT lines.
  */
 export function renderPanelLines(
   cards: CardView[],
@@ -318,6 +388,31 @@ export function renderPanelLines(
     }
     return "│" + out + " ".repeat(left) + "│";
   };
+  // The label is undefined for the monthly spend row, which gives its 3 columns to the bar.
+  const percentRow = (label: string | undefined, usedPercent: number, limited = false): string => {
+    const shown = Math.round(clampPercent(usedPercent));
+    const kind: Kind = limited || usedPercent >= 80 ? "error" : usedPercent < 50 ? "success" : "warning";
+    const segments: Array<[string, Kind?]> = [[" "]];
+    const shownLabel = label === undefined ? undefined : label.padEnd(2);
+    if (shownLabel !== undefined) segments.push([shownLabel, kind], [" "]);
+    // 1 leading space + label + 1 space before the bar + 1 after it + 4 percent + 1 right margin.
+    const barWidth = inner - (shownLabel === undefined ? 7 : 8 + shownLabel.length);
+    if (limited && barWidth >= LIMITED.length) {
+      segments.push([LIMITED.padEnd(barWidth), "error"], [" "]);
+    } else if (barWidth >= 3) {
+      // Filled from the shown percent, so the bar never disagrees with the number beside it;
+      // a non-zero percent gets at least a half cell so it never looks empty.
+      const halves = Math.max(shown > 0 ? 1 : 0, Math.round((shown / 100) * barWidth * 2));
+      const fill = "━".repeat(Math.floor(halves / 2)) + (halves % 2 ? "╸" : "");
+      const track = "─".repeat(barWidth - fill.length);
+      // `row` stops at the first empty segment, so an empty fill (0%) or track (100%) is left out.
+      if (fill) segments.push([fill, kind]);
+      if (track) segments.push([track, "dim"]);
+      segments.push([" "]);
+    }
+    segments.push([(shown + "%").padStart(4), kind]);
+    return row(segments);
+  };
   const body: string[] = [];
   for (const card of cards) {
     let title = " " + card.title;
@@ -330,17 +425,11 @@ export function renderPanelLines(
     }
     body.push(row([[title, card.stale ? "warning" : "accent"]]));
     const windows = card.last?.windows ?? [];
-    if (windows.length) {
-      for (const win of windows) {
-        const pct = String(Math.round(clampPercent(win.usedPercent))) + "%";
-        const kind: Kind =
-          win.limited || win.usedPercent >= 80 ? "error" : win.usedPercent < 50 ? "success" : "warning";
-        const segments: Array<[string, Kind?]> = [[" " + win.label.padEnd(4) + pct.padStart(4), kind]];
-        const countdown = formatCountdown(win.resetsAtMs, nowMs);
-        if (countdown) segments.push([" " + countdown, "dim"]);
-        if (win.limited) segments.push([" limited", "error"]);
-        body.push(row(segments));
-      }
+    for (const win of windows) body.push(percentRow(win.label, win.usedPercent, win.limited === true));
+    const spend = card.last?.spend;
+    if (spend) {
+      if (spend.usedPercent === undefined) body.push(row([[" no limit", "dim"]]));
+      else body.push(percentRow(undefined, spend.usedPercent));
     }
     const bal = card.last?.balance;
     if (bal) {
@@ -351,7 +440,7 @@ export function renderPanelLines(
       if (bal.amount !== undefined && !bal.available) segments.push([" no balance", "error"]);
       body.push(row(segments));
     }
-    if (!windows.length && !bal) {
+    if (!windows.length && !spend && !bal) {
       const lines = card.issue ? issueLines(card.issue) : ["no data yet"];
       for (const line of lines) body.push(row([[" " + line, "dim"]]));
     }
@@ -411,7 +500,7 @@ const codexHeaders = (token: string): Record<string, string> => {
   return accountId ? { "ChatGPT-Account-Id": accountId } : {};
 };
 
-const PROVIDERS: readonly ProviderSpec[] = [
+export const PROVIDERS: readonly ProviderSpec[] = [
   {
     id: "anthropic",
     title: "Claude",
@@ -435,11 +524,22 @@ function isConfigured(ctx: ExtensionContext, id: ProviderId): boolean {
   }
 }
 
+/** The session signal plus a FETCH_TIMEOUT_MS deadline; `clear` stops the deadline timer. */
+function withDeadline(signal: AbortSignal): { signal: AbortSignal; clear: () => void } {
+  const deadline = new AbortController();
+  const timer = setTimeout(() => deadline.abort(), FETCH_TIMEOUT_MS);
+  return { signal: AbortSignal.any([signal, deadline.signal]), clear: () => clearTimeout(timer) };
+}
+
 /**
  * One read-only GET. The token is a local here and nowhere else (I1); it is
- * re-resolved on every request via `getProviderAuth` (I2). Never throws (I6).
+ * re-resolved on every request via `getProviderAuth` (I2). That is Pi's own lookup (it may
+ * refresh a login) and is awaited as is, with no deadline of the panel's: the provider stays in
+ * flight until it settles, so a slow lookup is never started twice. The request then gets its
+ * own FETCH_TIMEOUT_MS deadline. Once the session has ended no request starts. Never throws (I6).
  */
 async function fetchUsage(spec: ProviderSpec, ctx: ExtensionContext, signal: AbortSignal): Promise<FetchOutcome> {
+  let request: { signal: AbortSignal; clear: () => void } | undefined;
   try {
     let token: string | undefined;
     try {
@@ -447,6 +547,7 @@ async function fetchUsage(spec: ProviderSpec, ctx: ExtensionContext, signal: Abo
     } catch {
       token = undefined;
     }
+    if (signal.aborted) return fail("unavailable");
     if (!token) return fail("not-logged-in");
 
     const headers: Record<string, string> = {
@@ -455,16 +556,17 @@ async function fetchUsage(spec: ProviderSpec, ctx: ExtensionContext, signal: Abo
       ...spec.extraHeaders?.(token),
     };
 
-    // Descriptor URLs are compile-time constants; refuse anything but https (token is a Bearer secret).
-    if (!spec.url.startsWith("https://")) return fail("unavailable");
+    // The token is a secret, so it is only ever sent to one of the known provider endpoints.
+    if (!ALLOWED_URLS.has(spec.url)) return fail("unavailable");
 
+    request = withDeadline(signal);
     let res: Response;
     try {
       res = await fetch(spec.url, {
         method: "GET",
         headers,
         redirect: "error",
-        signal: AbortSignal.any([signal, AbortSignal.timeout(FETCH_TIMEOUT_MS)]),
+        signal: request.signal,
       });
     } catch {
       return fail("unavailable");
@@ -488,6 +590,8 @@ async function fetchUsage(spec: ProviderSpec, ctx: ExtensionContext, signal: Abo
     return snapshot ? { ok: true, snapshot } : fail("bad-payload");
   } catch {
     return fail("unavailable");
+  } finally {
+    request?.clear();
   }
 }
 

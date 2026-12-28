@@ -12,11 +12,21 @@ import sessionAutoname, {
   deriveName,
   MAX_WORDS,
   pickTitleModel,
+  SMALL_MODEL_RE,
   titleRequest,
 } from "./index.ts";
 
 delete process.env.PI_OFFLINE;
 const tick = () => new Promise((r) => setTimeout(r, 0));
+
+test("SMALL_MODEL_RE: matches cheap models, not gemini pro", () => {
+  for (const id of ["claude-haiku-4-5", "gpt-5-mini", "o4-mini", "gemini-2.5-flash", "gpt-5-nano"]) {
+    assert.ok(SMALL_MODEL_RE.test(id), id);
+  }
+  for (const id of ["gemini-2.5-pro", "claude-opus-5-5", "claude-sonnet-5-5", "gpt-6.2-sol"]) {
+    assert.ok(!SMALL_MODEL_RE.test(id), id);
+  }
+});
 
 test("deriveName caps at MAX_WORDS words and collapses whitespace", () => {
   const text = "one two\nthree   four five six seven eight nine ten eleven twelve";
@@ -54,6 +64,16 @@ test("pickTitleModel prefers a small model of the active provider, else the acti
   assert.equal(pickTitleModel({ model: opus, modelRegistry: reg([gptMini, opus, haiku]) }), haiku);
   assert.equal(pickTitleModel({ model: opus, modelRegistry: reg([gptMini, opus]) }), opus);
   assert.equal(pickTitleModel({ model: undefined, modelRegistry: reg([haiku]) }), undefined);
+});
+
+test("pickTitleModel substitutes a small model only with the active provider AND baseUrl", () => {
+  const reg = (list) => ({ getAvailable: () => list });
+  const proxied = { ...opus, baseUrl: "https://proxy.example/v1" };
+  const directHaiku = { ...haiku, baseUrl: "https://api.anthropic.com" };
+  const proxiedHaiku = { ...haiku, baseUrl: "https://proxy.example/v1" };
+  assert.equal(pickTitleModel({ model: proxied, modelRegistry: reg([directHaiku, proxied]) }), proxied);
+  assert.equal(pickTitleModel({ model: proxied, modelRegistry: reg([directHaiku, proxiedHaiku]) }), proxiedHaiku);
+  assert.equal(pickTitleModel({ model: opus, modelRegistry: reg([directHaiku]) }), opus);
 });
 
 function harness({ initialName, complete } = {}) {

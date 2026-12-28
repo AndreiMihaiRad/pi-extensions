@@ -3,6 +3,7 @@
     "../pi-compact-tools",
     "../pi-cursor-provider",
     "../pi-session-autoname",
+    "../pi-session-usage",
     "../pi-subscription-usage",
     "../pi-visuals",
     "npm:pi-subagents",

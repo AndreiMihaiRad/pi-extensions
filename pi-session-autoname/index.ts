@@ -9,9 +9,9 @@
  *
  * Invariants:
  * - Never overwrites a name it did not set; never transforms or blocks input.
- * - The title model is from the active model's provider (a cheap one matching
- *   SMALL_MODEL_RE, else the active model), so the prompt reaches no provider
- *   that does not already receive it. Credentials only via ctx.modelRegistry.
+ * - The title model is a cheap one matching SMALL_MODEL_RE with the active
+ *   model's provider and `baseUrl`, else the active model, so the prompt reaches
+ *   no endpoint that does not already receive it. Credentials only via ctx.modelRegistry.
  * - No AI call when PI_OFFLINE=1; the call is bounded by AI_TIMEOUT_MS.
  * - Never throws into Pi; every failure leaves the fallback name.
  * - Erasable TypeScript, type-only imports — tests import it under plain Node.
@@ -22,7 +22,8 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 export const MAX_WORDS = 10;
 export const AI_TIMEOUT_MS = 20_000;
 export const PROMPT_CHAR_LIMIT = 4_000;
-export const SMALL_MODEL_RE = /haiku|mini|flash|nano|lite/i;
+// "mini" is anchored so it does not match "gemini".
+export const SMALL_MODEL_RE = /haiku|(^|[-/])mini\b|flash|nano|lite/i;
 
 const SYSTEM_PROMPT =
   "You name chat sessions. The user message contains a request inside <request> tags. " +
@@ -53,13 +54,13 @@ export function cleanTitle(reply: string): string | undefined {
 
 type Model = NonNullable<ExtensionContext["model"]>;
 
-/** Cheap model of the active provider, else the active model itself. */
+/** Cheap model with the active model's provider and `baseUrl`, else the active model itself. */
 export function pickTitleModel(ctx: Pick<ExtensionContext, "model" | "modelRegistry">): Model | undefined {
   const active = ctx.model;
   if (!active) return undefined;
   const small = ctx.modelRegistry
     .getAvailable()
-    .filter((m) => m.provider === active.provider && SMALL_MODEL_RE.test(m.id));
+    .filter((m) => m.provider === active.provider && m.baseUrl === active.baseUrl && SMALL_MODEL_RE.test(m.id));
   return small[0] ?? active;
 }
 

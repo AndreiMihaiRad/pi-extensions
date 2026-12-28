@@ -10,8 +10,10 @@ to use it.
 - The first fetch runs right after session start. After that, each provider is fetched **every 5
   minutes**. A 30 s tick drives the fetches and redraws the countdowns, so a fetch may start up to
   30 s late.
-- A failure other than 429 gets **one** quick retry on the next tick (30–60 s later). If that also
-  fails, the provider waits for the next 5-minute fetch. A 429 never gets a quick retry.
+- A failure gets **one** quick retry on the next tick (30–60 s later). If that also fails, the
+  provider waits for the next 5-minute fetch. Two outcomes never get a quick retry: a 429
+  (`rate limited`) and a configured provider for which Pi returns no key (`not logged in`, no
+  request was made).
   `Retry-After` is ignored, and there is no exponential backoff.
 - `PI_OFFLINE=1` stops all automatic fetches, including the retry. `/usage-panel refresh` still
   works.
@@ -22,11 +24,15 @@ to use it.
 
 - Credentials come only from Pi: `ctx.modelRegistry.getProviderAuth(provider)`, resolved again for
   every request. The extension reads no `auth.json` and no files; its only environment input is
-  the `PI_OFFLINE` switch.
+  the `PI_OFFLINE` switch. That is why there is no Copilot card: Pi hands out only the Copilot API
+  token, which GitHub's usage endpoint rejects.
+- `getProviderAuth` is awaited as is: it is Pi's lookup, so the panel adds no deadline of its own,
+  and the provider stays in flight until it settles, so a slow lookup never runs twice. The request
+  then has its own `FETCH_TIMEOUT_MS` deadline. After session shutdown no request starts.
 - The token exists only as a local variable during one request. It is never stored, displayed or
   logged.
-- Requests are read-only `GET`s to the provider's own host. Redirects are refused (`redirect:
-  "error"`).
+- Requests are read-only `GET`s to one of four fixed endpoints (`ALLOWED_URLS`); a token is never
+  sent anywhere else. Redirects are refused (`redirect: "error"`).
 - The panel shows fixed reason texts only. No response bodies, error messages or account data
   reach the screen.
 
@@ -40,7 +46,9 @@ to use it.
   `MIN_TERM_ROWS`, `ANCHOR`, `MARGIN`, `COMMAND`, `SHORTCUT`.
 - **Tests:** `npm test` covers the pure
   functions, plus session-level tests that drive the default export with a stubbed `fetch` (logout
-  reset and refresh-time reconciliation; shutdown completes the overlay through `done()` exactly once). Node imports the `.ts` file directly through type stripping (verified on Node 26).
+  reset and refresh-time reconciliation; shutdown completes the overlay through `done()` exactly once;
+  a credential lookup that has not settled, with mocked timers). Node imports the `.ts` file directly
+  through type stripping (verified on Node 26).
   The real network, overlay and timers are checked by hand.
 - **After a Pi upgrade,** re-check by hand in a real session:
   1. The panel is visible at startup and typing reaches the editor.
@@ -63,5 +71,5 @@ to use it.
   undocumented and may change shape without notice (OpenCode Go's `/zen/go/v1/usage` is in OpenCode's
   console source but not its docs). DeepSeek's `/user/balance` is documented but publishes no rate
   limit. Unknown shapes show `unexpected reply` rather than wrong numbers.
-- **Panel space:** the panel covers about 31 columns of the transcript's top-right corner. Hide it
-  with `ctrl+alt+u` when needed.
+- **Panel space:** the panel covers about 31 columns and up to 16 rows of the transcript's
+  top-right corner, and hides below 22 terminal rows. Hide it with `ctrl+alt+u` when needed.

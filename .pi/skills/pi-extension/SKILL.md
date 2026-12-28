@@ -54,7 +54,9 @@ Copy `tsconfig.json` from `pi-session-autoname`. It enforces erasable TypeScript
 which Pi and plain Node run without a build.
 
 Register the package in two places, or `npm run check` fails: `packages` in the root
-`.pi/settings.json` (as `../pi-<name>`) and the table in the root `README.md`.
+`.pi/settings.json` (as `../pi-<name>`) and the table in the root `README.md`. A package with no
+runtime `dependencies` also goes in `pi.extensions` of the root `package.json` (as
+`pi-<name>/index.ts`), and one with dependencies must stay out of it; `npm run check` enforces both.
 
 ## Code rules
 

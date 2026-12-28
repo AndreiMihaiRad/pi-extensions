@@ -6,6 +6,14 @@
   "engines": {
     "node": ">=22.19.0"
   },
+  "pi": {
+    "extensions": [
+      "pi-compact-tools/index.ts",
+      "pi-session-autoname/index.ts",
+      "pi-session-usage/index.ts",
+      "pi-subscription-usage/index.ts"
+    ]
+  },
   "scripts": {
     "setup": "node scripts/packages.mjs setup",
     "check": "node scripts/packages.mjs check",
