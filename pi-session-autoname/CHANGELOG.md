@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-28
+
 ### Fixed
 
 - Gemini Pro models are no longer taken for small models when picking the title model.

@@ -1,6 +1,6 @@
 {
   "name": "pi-session-autoname",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Pi extension that names a session from its first prompt",
   "type": "module",
